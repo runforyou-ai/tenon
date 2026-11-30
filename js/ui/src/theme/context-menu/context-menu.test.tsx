@@ -122,6 +122,47 @@ describe("上下文菜单数据管线 normalizeContextMenu", () => {
     ])
     expect(fromSections?.sections[0].id).toBe("s1")
   })
+
+  it("支持 action-row 配合 quick 优先级排在常规段之前，按 id 去重并裁剪空行", () => {
+    const noop = () => {}
+    const result = normalizeContextMenu([
+      {
+        sections: [
+          {
+            id: "main",
+            priority: CONTEXT_MENU_PRIORITY.primary,
+            entries: [{ type: "item", id: "reply", label: "回复", onSelect: noop }],
+          },
+          {
+            id: "quick",
+            priority: CONTEXT_MENU_PRIORITY.quick,
+            entries: [
+              {
+                type: "action-row",
+                id: "reactions",
+                items: [
+                  { id: "like", label: "👍", icon: "👍", active: true, onSelect: noop },
+                  { id: "like", label: "👍", icon: "👍", onSelect: noop },
+                  { id: "heart", label: "❤️", icon: "❤️", onSelect: noop },
+                ],
+              },
+              {
+                type: "action-row",
+                id: "empty-row",
+                items: [],
+              },
+            ],
+          },
+        ],
+      },
+    ])
+
+    expect(result.map((s) => s.id)).toEqual(["quick", "main"])
+    expect(result[0].entries).toHaveLength(1)
+    const row = result[0].entries[0] as Extract<(typeof result)[0]["entries"][number], { type: "action-row" }>
+    expect(row.items.map((item) => item.id)).toEqual(["like", "heart"])
+    expect(row.items[0].active).toBe(true)
+  })
 })
 
 describe("快捷键格式化 formatShortcut", () => {
@@ -208,6 +249,8 @@ describe("节点注册表与样式完整性", () => {
   it("base.css 定义了上下文菜单与语义主体高亮样式", () => {
     expect(baseCss).toContain(".tn-context-menu-dropdown")
     expect(baseCss).toContain(".tn-context-menu-shortcut")
+    expect(baseCss).toContain(".tn-context-menu-action-row")
+    expect(baseCss).toContain(".tn-context-menu-action-btn")
     expect(baseCss).toContain('[data-context-menu-open="true"]')
   })
 })

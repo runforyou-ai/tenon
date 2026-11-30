@@ -2,6 +2,8 @@
 
 export {
   CONTEXT_MENU_PRIORITY,
+  type ContextMenuActionRowEntry,
+  type ContextMenuActionRowItem,
   type ContextMenuCheckboxEntry,
   type ContextMenuContribution,
   type ContextMenuEditableSnapshot,

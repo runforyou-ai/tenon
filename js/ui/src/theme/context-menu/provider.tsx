@@ -4,7 +4,7 @@
 //   - mode="global"：接管全部右键菜单，叠加内置编辑/选区/链接/图片原语与空白处兜底，按住 Shift+右键或标记 data-native-context-menu 可呼出浏览器原生菜单；
 //   - 子树可通过 useContextMenuScope 在当前路由或面板期间叠加 mode、fallback、onInspectImage 等配置。
 
-import { Menu, ScrollArea, Text } from "@mantine/core"
+import { Menu, ScrollArea, Text, Tooltip } from "@mantine/core"
 import { useOs } from "@mantine/hooks"
 import { IconSearch } from "@tabler/icons-react"
 import {
@@ -61,6 +61,12 @@ export interface ContextMenuController {
     resolution: ContextMenuResolution,
     options?: { highlightTarget?: HTMLElement | null; primitives?: boolean },
   ) => void
+  /** 沿已通过 useContextMenu 注册的目标元素及其祖先路径采集并打开上下文菜单。 */
+  openForElement: (
+    element: HTMLElement,
+    event?: MouseEvent | React.MouseEvent,
+    options?: { highlightTarget?: HTMLElement | null; primitives?: boolean },
+  ) => boolean
   /** 关闭当前打开的上下文菜单。 */
   close: () => void
 }
@@ -129,6 +135,26 @@ function isInsideMenuDropdown(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined") return false
   const el = target instanceof HTMLElement ? target : target instanceof Node ? target.parentElement : null
   return Boolean(el?.closest("[data-tn-context-menu-dropdown]"))
+}
+
+/** 计算命令式触发时的安全定位坐标，键盘触发导致坐标为 (0, 0) 时自动回退到触发元素边界框。 */
+function resolveAnchorPoint(
+  event: MouseEvent | React.MouseEvent | undefined,
+  fallbackElement: HTMLElement | null,
+): { x: number; y: number; source: "pointer" | "keyboard" } {
+  const nativeEvent = event ? ("nativeEvent" in event ? event.nativeEvent : event) : undefined
+  if (nativeEvent && (nativeEvent.clientX !== 0 || nativeEvent.clientY !== 0)) {
+    return { x: nativeEvent.clientX, y: nativeEvent.clientY, source: "pointer" }
+  }
+  if (fallbackElement && typeof window !== "undefined") {
+    const rect = fallbackElement.getBoundingClientRect()
+    return {
+      x: Math.max(8, Math.min(window.innerWidth - 8, rect.left + Math.min(rect.width / 2, 24))),
+      y: Math.max(8, Math.min(window.innerHeight - 8, rect.bottom)),
+      source: "keyboard",
+    }
+  }
+  return { x: 8, y: 8, source: "keyboard" }
 }
 
 /** 将根配置与活跃作用域栈按从外到内合并为生效配置。 */
@@ -278,12 +304,14 @@ function RootContextMenuProvider({
     (event, resolution, options) => {
       const nativeEvent = "nativeEvent" in event ? event.nativeEvent : event
       if (nativeEvent.shiftKey || isNativeEscapeTarget(nativeEvent.target)) return
-      const snapshot = captureContextMenuSnapshot(
-        nativeEvent.target,
-        nativeEvent.clientX,
-        nativeEvent.clientY,
-        "pointer",
-      )
+      const triggerEl =
+        "currentTarget" in event && event.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : nativeEvent.target instanceof HTMLElement
+            ? nativeEvent.target
+            : null
+      const { x, y, source } = resolveAnchorPoint(event, triggerEl)
+      const snapshot = captureContextMenuSnapshot(nativeEvent.target, x, y, source)
       const defaultHighlight =
         options?.highlightTarget !== undefined
           ? options.highlightTarget
@@ -294,6 +322,32 @@ function RootContextMenuProvider({
       nativeEvent.stopPropagation()
       const includePrimitives = options?.primitives ?? contribution.primitives ?? true
       openResolved(snapshot, [contribution], contribution.highlightTarget ?? null, includePrimitives)
+    },
+    [openResolved],
+  )
+
+  const openForElement = useCallback<ContextMenuController["openForElement"]>(
+    (element, event, options) => {
+      const nativeEvent = event ? ("nativeEvent" in event ? event.nativeEvent : event) : undefined
+      if (nativeEvent && (nativeEvent.shiftKey || isNativeEscapeTarget(nativeEvent.target))) return false
+      const triggerEl =
+        event && "currentTarget" in event && event.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : nativeEvent?.target instanceof HTMLElement
+            ? nativeEvent.target
+            : null
+      const { x, y, source } = resolveAnchorPoint(event, triggerEl ?? element)
+      const snapshot = captureContextMenuSnapshot(element, x, y, source)
+      const collected = collectContextMenuFromPath(buildAncestorPath(element), snapshot)
+      if (collected.contributions.length === 0) return false
+      if (nativeEvent) {
+        nativeEvent.preventDefault()
+        nativeEvent.stopPropagation()
+      }
+      const highlightTarget =
+        options?.highlightTarget !== undefined ? options.highlightTarget : collected.highlightTarget
+      const includePrimitives = options?.primitives ?? collected.includePrimitives
+      return openResolved(snapshot, collected.contributions, highlightTarget, includePrimitives)
     },
     [openResolved],
   )
@@ -375,7 +429,10 @@ function RootContextMenuProvider({
     }
   }, [openState])
 
-  const controller = useMemo<ContextMenuController>(() => ({ openAtEvent, close }), [openAtEvent, close])
+  const controller = useMemo<ContextMenuController>(
+    () => ({ openAtEvent, openForElement, close }),
+    [openAtEvent, openForElement, close],
+  )
   const contextValue = useMemo<InternalContextValue>(
     () => ({ controller, upsertScope, removeScope }),
     [controller, upsertScope, removeScope],
@@ -471,12 +528,57 @@ function renderEntries(
       case "radio-group":
         return <RadioGroupRenderer key={entry.id} entry={entry} isMac={isMac} close={close} />
 
+      case "action-row":
+        return <ActionRowRenderer key={entry.id} entry={entry} close={close} />
+
       case "submenu":
         return <SubmenuRenderer key={entry.id} entry={entry} isMac={isMac} close={close} t={t} />
       default:
         return null
     }
   })
+}
+
+/** 横向快捷动作条渲染器：用于表情回应、色块等紧凑图标行。 */
+function ActionRowRenderer({
+  entry,
+  close,
+}: {
+  entry: Extract<NormalizedContextMenuEntry, { type: "action-row" }>
+  close: () => void
+}): ReactNode {
+  return (
+    <fieldset className="tn-context-menu-action-row" aria-label={entry.label}>
+      {entry.items.map((item) => {
+        const button = (
+          <button
+            key={item.id}
+            type="button"
+            className="tn-context-menu-action-btn"
+            data-active={item.active || undefined}
+            disabled={item.disabled}
+            aria-label={item.label}
+            aria-pressed={item.active !== undefined ? item.active : undefined}
+            onClick={() => {
+              if (item.disabled) return
+              item.onSelect()
+              if (item.closeOnClick ?? true) close()
+            }}
+          >
+            {item.icon}
+          </button>
+        )
+        if (typeof item.icon === "string" && item.label === item.icon) {
+          return button
+        }
+        return (
+          <Tooltip key={item.id} label={item.label} openDelay={350} zIndex={450}>
+            {button}
+          </Tooltip>
+        )
+      })}
+    </fieldset>
+  )
 }
 
 /** 勾选菜单项渲染器：在连续勾选（closeOnClick=false）期间即时反馈勾选态。 */
@@ -566,6 +668,12 @@ function SubmenuRenderer({
         return (
           child.label?.toLowerCase().includes(needle) ||
           child.options.some((o) => o.label.toLowerCase().includes(needle))
+        )
+      }
+      if (child.type === "action-row") {
+        return (
+          child.label?.toLowerCase().includes(needle) ||
+          child.items.some((item) => item.label.toLowerCase().includes(needle))
         )
       }
       return child.label.toLowerCase().includes(needle)

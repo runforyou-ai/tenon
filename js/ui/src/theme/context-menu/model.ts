@@ -4,6 +4,8 @@ import type { ReactNode } from "react"
 
 /** 标准段优先级：数字越小越靠前，未指定时默认排在业务主操作区（0）。 */
 export const CONTEXT_MENU_PRIORITY = {
+  /** 顶部横向快捷动作条，始终位于常规纵向菜单项之前。 */
+  quick: -40,
   /** 输入框剪切/复制/粘贴/全选等编辑原语。 */
   edit: -30,
   /** 非输入态选中文本的复制及选区扩展动作。 */
@@ -93,11 +95,41 @@ export interface ContextMenuSubmenuEntry {
   entries: readonly ContextMenuEntry[] | (() => readonly ContextMenuEntry[])
 }
 
+/** 横向快捷动作条中的单项动作。 */
+export interface ContextMenuActionRowItem {
+  /** 条内去重的唯一标识。 */
+  id: string
+  /** 无障碍标签与悬停提示文案。 */
+  label: string
+  /** 展示的图标或表情字符。 */
+  icon: ReactNode
+  /** 是否处于激活态（如已回应高亮）。 */
+  active?: boolean
+  /** 禁用态。 */
+  disabled?: boolean
+  /** 点击后是否关闭菜单，默认 true。 */
+  closeOnClick?: boolean
+  /** 选中后执行的动作。 */
+  onSelect: () => void
+}
+
+/** 紧凑横向排列的快捷动作条，适合表情回应或色块选择等操作。 */
+export interface ContextMenuActionRowEntry {
+  type: "action-row"
+  /** 段内与跨层去重的唯一标识。 */
+  id: string
+  /** 无障碍分组名称。 */
+  label?: string
+  /** 横向展示的动作项集合。 */
+  items: readonly ContextMenuActionRowItem[]
+}
+
 /** 上下文菜单中的一条项。 */
 export type ContextMenuEntry =
   | ContextMenuItemEntry
   | ContextMenuCheckboxEntry
   | ContextMenuRadioGroupEntry
+  | ContextMenuActionRowEntry
   | ContextMenuSubmenuEntry
 
 /** 上下文菜单的一个逻辑分组，非空分组之间自动插入分隔线。 */
@@ -165,6 +197,7 @@ export type NormalizedContextMenuEntry =
   | ContextMenuItemEntry
   | ContextMenuCheckboxEntry
   | ContextMenuRadioGroupEntry
+  | ContextMenuActionRowEntry
   | (Omit<ContextMenuSubmenuEntry, "entries"> & { entries: readonly NormalizedContextMenuEntry[] })
 
 /** 已规范化、可直接渲染的菜单分组。 */
@@ -232,6 +265,19 @@ function normalizeEntries(entries: readonly ContextMenuEntry[], seenIds: Set<str
       if (entry.options.length === 0) continue
       seenIds.add(entry.id)
       out.push(entry)
+      continue
+    }
+    if (entry.type === "action-row") {
+      const itemSeen = new Set<string>()
+      const deduped: ContextMenuActionRowItem[] = []
+      for (const item of entry.items) {
+        if (itemSeen.has(item.id)) continue
+        itemSeen.add(item.id)
+        deduped.push(item)
+      }
+      if (deduped.length === 0) continue
+      seenIds.add(entry.id)
+      out.push({ ...entry, items: deduped })
       continue
     }
     if (entry.type === "submenu") {

@@ -360,4 +360,6 @@ return <div ref={menuRef}>{title}</div>
 ```
 
 - 在子路由中用 `useContextMenuScope({ fallback, onInspectImage })` 动态补充空白处兜底菜单或图片灯箱回调，离开路由后自动恢复；
-- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备保留系统原生选词菜单。
+- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备保留系统原生选词菜单；
+- 菜单项支持 `type: "action-row"` 配合 `CONTEXT_MENU_PRIORITY.quick` 在菜单顶部声明横向快捷动作条；
+- 按钮或触屏兜底入口通过 `useContextMenuController().openForElement(el, event)` 复用目标元素已注册的菜单定义。

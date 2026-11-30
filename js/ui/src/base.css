@@ -1126,6 +1126,58 @@ fieldset:disabled .tn-active:active {
   margin-bottom: 4px;
 }
 
+.tn-context-menu-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px 4px;
+  border: 0;
+}
+
+.tn-context-menu-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--mantine-radius-sm);
+  background: transparent;
+  color: var(--tn-text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+.tn-context-menu-action-btn:hover:not(:disabled) {
+  background: var(--tn-hover);
+  transform: scale(1.1);
+}
+
+.tn-context-menu-action-btn[data-active] {
+  background: var(--mantine-primary-color-light);
+  border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 45%, transparent);
+  color: var(--mantine-primary-color-light-color);
+}
+
+.tn-context-menu-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tn-context-menu-action-btn:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -1px;
+}
+
 /* 右键菜单打开期间，为命中的语义主体提供柔和的轮廓高亮，明确动作作用目标。 */
 [data-context-menu-open="true"] {
   outline: 1.5px solid color-mix(in srgb, var(--mantine-color-brand-5) 55%, transparent);
