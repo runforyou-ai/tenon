@@ -100,7 +100,7 @@ function Document({ children }: { children: ReactNode }) {
 ```
 
 - `ColorSchemeScript` 是内联脚本，必须带上 `createApp` 的 `router.ssr.nonce`（Go 为每个请求生成），否则被内容安全策略拦下。
-- `UIProvider` 安装主题、通知、确认对话框和图标。配色默认跟随系统，用户的选择保存在 `colorSchemeKey` 中；它和 `ColorSchemeScript` 的 `localStorageKey` 是同一个 `app.storage.key("color-scheme")`，同一个域名下的每个前端各记各的配色。组件测试中传 `env="test"`，关闭过渡动画和 portal。
+- `UIProvider` 安装主题、通知、确认对话框和图标。通知默认弹出在右上角，通过 `notificationsPosition` 指定其他位置（例如 `"bottom-right"`）。配色默认跟随系统，用户的选择保存在 `colorSchemeKey` 中；它和 `ColorSchemeScript` 的 `localStorageKey` 是同一个 `app.storage.key("color-scheme")`，同一个域名下的每个前端各记各的配色。组件测试中传 `env="test"`，关闭过渡动画和 portal。
 
 <a id="presets"></a>
 ## 样式预设与主题 `createUiTheme`

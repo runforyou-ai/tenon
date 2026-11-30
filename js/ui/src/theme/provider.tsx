@@ -2,7 +2,7 @@
 
 import { useOs } from "@mantine/hooks"
 import { ModalsProvider } from "@mantine/modals"
-import { Notifications, notifications } from "@mantine/notifications"
+import { Notifications, type NotificationsProps, notifications } from "@mantine/notifications"
 import { type ReactNode, useCallback } from "react"
 import { useText } from "../i18n/i18n"
 import { type ContextMenuMode, type ContextMenuOptions, ContextMenuProvider, formatShortcut } from "./context-menu"
@@ -17,6 +17,8 @@ export interface UIProviderProps extends CoreUIProviderProps {
    *   - 传入对象时可自定义 mode、primitives、fallback、onInspectImage 等选项。
    */
   contextMenu?: ContextMenuMode | ContextMenuOptions
+  /** 通知（toast）的弹出位置，默认 "top-right"。 */
+  notificationsPosition?: NotificationsProps["position"]
 }
 
 /**
@@ -27,7 +29,12 @@ export interface UIProviderProps extends CoreUIProviderProps {
  *     <AppRoot app={app} />
  *   </UIProvider>
  */
-export function UIProvider({ children, contextMenu, ...rest }: UIProviderProps): ReactNode {
+export function UIProvider({
+  children,
+  contextMenu,
+  notificationsPosition = "top-right",
+  ...rest
+}: UIProviderProps): ReactNode {
   const t = useText()
   const os = useOs()
   const isMac = os === "macos" || os === "ios"
@@ -42,7 +49,7 @@ export function UIProvider({ children, contextMenu, ...rest }: UIProviderProps):
 
   return (
     <CoreUIProvider {...rest}>
-      <Notifications position="top-right" limit={4} />
+      <Notifications position={notificationsPosition} limit={4} />
       <ModalsProvider labels={{ confirm: t("tenon.common.confirm"), cancel: t("tenon.common.cancel") }}>
         <ContextMenuProvider onPasteDenied={defaultPasteDenied} {...options}>
           {children}
