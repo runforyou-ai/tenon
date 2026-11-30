@@ -45,13 +45,35 @@ func TestFileName(t *testing.T) {
 }
 
 func TestCheckNames(t *testing.T) {
-	ok := fstest.MapFS{"2026_11_17_123456_a.sql": {}, "embed.go": {}, "notes/readme.sql": {}}
+	ok := fstest.MapFS{"2026_11_17_123456_a.sql": {}, "2026_11_17_235959_create_items.sql": {}, "embed.go": {}, "notes/readme.sql": {}}
 	if err := checkNames(ok); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"0001_create_files.sql", "20261117123456_a.sql", "a.sql"} {
+	for _, name := range []string{
+		"0001_create_files.sql",
+		"20261117123456_a.sql",
+		"a.sql",
+		"0000_00_00_000000_zero.sql",
+		"0000_01_01_000000_year_zero.sql",
+		"2026_13_01_000000_bad_month.sql",
+		"2026_02_29_000000_bad_leap.sql",
+		"2026_11_17_240000_bad_hour.sql",
+		"2026_11_17_006000_bad_minute.sql",
+		"2026_11_17_000060_bad_second.sql",
+		"9999_99_99_999999_invalid.sql",
+		"2026_11_17_123456_CreateArticles.sql",
+		"2026_11_17_123456_create-articles.sql",
+		"2026_11_17_123456_create__articles.sql",
+	} {
 		if err := checkNames(fstest.MapFS{name: {}}); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+	dup := fstest.MapFS{
+		"2026_11_17_123456_a.sql": {},
+		"2026_11_17_123456_b.sql": {},
+	}
+	if err := checkNames(dup); err == nil {
+		t.Error("duplicate version accepted")
 	}
 }

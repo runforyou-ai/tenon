@@ -6,31 +6,42 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/cockroachdb/errors"
 )
 
-// 迁移文件名与 Laravel 相同：2026_11_17_123456_create_articles_table.sql，应用的迁移和功能包自带的迁移都是这样。
-// 去掉下划线的时间 20261117123456 是迁移的版本，goose 用它记录哪些迁移已经执行。
+// 迁移文件名格式为 YYYY_MM_DD_HHMMSS_<snake_case>.sql，例如 2026_11_17_123456_create_articles_table.sql。
+// 去掉下划线的 UTC 时间戳 20261117123456 是迁移的版本，goose 用它记录哪些迁移已经执行。
 var (
-	fileName  = regexp.MustCompile(`^(\d{4})_(\d{2})_(\d{2})_(\d{6})_(.+\.sql)$`)
-	gooseName = regexp.MustCompile(`^(\d{14})_(.+\.sql)$`)
+	fileName      = regexp.MustCompile(`^(\d{4})_(\d{2})_(\d{2})_(\d{6})_(.+)\.sql$`)
+	migrationName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	gooseName     = regexp.MustCompile(`^(\d{14})_(.+\.sql)$`)
 )
 
-// lastVersion 是文件名能表示的最大版本 9999_99_99_999999。
-const lastVersion = 99999999999999
+// versionLayout 是迁移版本的 UTC 时间格式，例如 20261117123456。
+const versionLayout = "20060102150405"
 
-// parseFileName 返回应用迁移文件名中的版本和版本之后的部分，例如 create_articles_table.sql。
+// lastVersion 是合法 UTC 时间能表示的最大版本 9999_12_31_235959。
+const lastVersion = 99991231235959
+
+// parseFileName 返回应用迁移文件名中的版本和版本之后的部分（例如 create_articles_table.sql）。
+// 校验前缀为合法的 UTC 年月日时分秒（YYYY_MM_DD_HHMMSS），名称部分为 snake_case。
 func parseFileName(name string) (int64, string, error) {
 	m := fileName.FindStringSubmatch(name)
 	if m == nil {
 		return 0, "", errors.Newf("migrate: migration %q must be named like 2026_11_17_123456_create_articles_table.sql", name)
 	}
-	version, _ := strconv.ParseInt(m[1]+m[2]+m[3]+m[4], 10, 64)
-	if version == 0 {
-		return 0, "", errors.Newf("migrate: migration %q has version 0", name)
+	ts := m[1] + m[2] + m[3] + m[4]
+	t, err := time.Parse(versionLayout, ts)
+	if err != nil || t.Year() < 1 {
+		return 0, "", errors.Newf("migrate: migration %q has invalid UTC timestamp %s_%s_%s_%s (expected YYYY_MM_DD_HHMMSS)", name, m[1], m[2], m[3], m[4])
 	}
-	return version, m[5], nil
+	if !migrationName.MatchString(m[5]) {
+		return 0, "", errors.Newf("migrate: migration %q name %q must be snake_case, for example create_articles_table", name, m[5])
+	}
+	version, _ := strconv.ParseInt(ts, 10, 64)
+	return version, m[5] + ".sql", nil
 }
 
 // formatVersion 把版本写成文件名的开头，例如 20261117123456 写成 2026_11_17_123456。
@@ -55,17 +66,23 @@ func FileName(p string) string {
 // 的名字出现。文件名由 checkNames 预先检查。
 type gooseFS struct{ fsys fs.FS }
 
-// checkNames 检查 fsys 根目录中的 .sql 文件都按迁移文件名的格式命名：goose 会悄悄跳过它不认识的文件。
+// checkNames 检查 fsys 根目录中的 .sql 文件都符合命名约束且版本号不重复：goose 会悄悄跳过它不认识的文件。
 func checkNames(fsys fs.FS) error {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return errors.Wrap(err, "migrate: read migrations")
 	}
+	seen := make(map[int64]string)
 	for _, e := range entries {
 		if !e.IsDir() && path.Ext(e.Name()) == ".sql" {
-			if _, _, err := parseFileName(e.Name()); err != nil {
+			version, _, err := parseFileName(e.Name())
+			if err != nil {
 				return err
 			}
+			if other, ok := seen[version]; ok {
+				return errors.Newf("migrate: %s and %s have the same version", other, e.Name())
+			}
+			seen[version] = e.Name()
 		}
 	}
 	return nil

@@ -308,19 +308,22 @@ func TestCheck(t *testing.T) {
 		"apps/web/src/page.tsx":      `export const title = "写死的中文"; export const color = "#ff0000"`,
 		"migrations/0001_create.sql": `CREATE TABLE items (id uuid PRIMARY KEY, created_at timestamptz DEFAULT NOW());`,
 	})
-	// 默认单语言项目跳过 text，报告 colors 与 clock（2 项）。
-	if err := execute(t, "check"); err == nil || !strings.Contains(err.Error(), "2 check violations") {
+	// 默认单语言项目跳过 text，报告 colors、clock 与 migrations（3 项）。
+	if err := execute(t, "check"); err == nil || !strings.Contains(err.Error(), "3 check violations") {
 		t.Fatalf("single-language check = %v", err)
 	}
-	// 配置多种语言后自动启用 text 检查（3 项）。
+	// 配置多种语言后自动启用 text 检查（4 项）。
 	if err := os.WriteFile("tenon.json", []byte(`{"languages": ["zh-CN", "en"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := execute(t, "check"); err == nil || !strings.Contains(err.Error(), "3 check violations") {
+	if err := execute(t, "check"); err == nil || !strings.Contains(err.Error(), "4 check violations") {
 		t.Fatalf("multi-language check = %v", err)
 	}
 	if err := execute(t, "check", "--only", "clock"); err == nil || !strings.Contains(err.Error(), "1 check violations") {
 		t.Fatalf("check --only clock = %v", err)
+	}
+	if err := execute(t, "check", "--only", "migrations"); err == nil || !strings.Contains(err.Error(), "1 check violations") {
+		t.Fatalf("check --only migrations = %v", err)
 	}
 	if err := execute(t, "check", "--only", "errors"); err != nil {
 		t.Fatalf("check --only errors = %v", err)

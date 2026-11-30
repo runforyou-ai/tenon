@@ -90,7 +90,7 @@ func collectSources(sources []fs.FS) (map[string][]byte, map[int64]string, error
 	return files, versions, nil
 }
 
-// migrationFiles 返回 dir 中迁移的版本和文件名；dir 不存在时为空。文件名不符合格式时返回错误。
+// migrationFiles 返回 dir 中迁移的版本和文件名；dir 不存在时为空。文件名不符合格式或存在重复版本时返回错误。
 func migrationFiles(dir string) (map[int64]string, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.sql"))
 	if err != nil {
@@ -102,6 +102,9 @@ func migrationFiles(dir string) (map[int64]string, error) {
 		version, _, err := parseFileName(name)
 		if err != nil {
 			return nil, err
+		}
+		if other, ok := files[version]; ok {
+			return nil, errors.Newf("migrate: %s and %s have the same version in %s", other, name, dir)
 		}
 		files[version] = name
 	}

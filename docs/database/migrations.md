@@ -18,9 +18,9 @@ go run ./cmd/blog migrate status                        # 列出每个迁移的�
 <a id="writing-migrations"></a>
 ## 用 `migrate make` 新建迁移
 
-- 名称用 snake_case，以动作开头、表名结尾。`--dir` 默认是 `migrations`。
-- 文件名是 UTC 时间加名称，例如 `2026_11_11_090000_create_articles_table.sql`，时间晚于目录中已有的迁移。去掉下划线的 `20261111090000` 是迁移的版本。
-- 迁移目录中的 `.sql` 文件都按 `年_月_日_时分秒_名称.sql` 命名，否则 `migrate` 的各个命令报错。
+- 名称用 `snake_case`，以动作开头、表名结尾。`--dir` 默认是 `migrations`。
+- 文件名格式为 `YYYY_MM_DD_HHMMSS_<snake_case>.sql`（例如 `2026_11_11_090000_create_articles_table.sql`），前缀必须是合法的 UTC 年月日时分秒，去掉下划线的 `20261111090000` 是迁移版本，时间晚于目录中已有的迁移。
+- `migrate` 各命令与 `tenon check` 均会严格校验迁移目录中每个 `.sql` 文件的时间戳合法性（年/月/日/时/分/秒）、`snake_case` 名称与版本唯一性，不合规则时直接报错。
 
 | 名称 | 生成的骨架 |
 | --- | --- |

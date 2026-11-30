@@ -175,7 +175,7 @@ func New(opts Options) (*mcp.Server, error) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "tenon_check",
 		Title:       "静态检查项目约定",
-		Description: "运行 tenon check 静态检查（text、clock、errors、colors、deps、wiring）：检查前端写死文字和颜色、SQL 数据库时钟、errorx.Define 译文、前端 peerDependencies 版本以及框架装配遗漏（热重载选项、事务内 WithDB、搜索主题、限流/锁清理、请求体上限、SSR requestMiddleware）。改完代码和提交前调用。",
+		Description: "运行 tenon check 静态检查（text、clock、errors、colors、deps、wiring、migrations）：检查前端写死文字和颜色、SQL 数据库时钟、errorx.Define 译文、前端 peerDependencies 版本、框架装配遗漏以及迁移文件名格式与合法 UTC 时间戳。改完代码和提交前调用。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in checkArgs) (*mcp.CallToolResult, checkResult, error) {
 		p, err := opts.Inspect()

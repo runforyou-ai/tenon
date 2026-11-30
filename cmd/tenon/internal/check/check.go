@@ -62,6 +62,8 @@ func Run(root string, cfg *project.Config, only []string) ([]Finding, error) {
 			found, err = CheckDeps(root, cfg, exempts)
 		case "wiring":
 			found, err = CheckWiring(root, cfg, exempts)
+		case "migrations":
+			found, err = CheckMigrations(root, exempts)
 		}
 		if err != nil {
 			return nil, err

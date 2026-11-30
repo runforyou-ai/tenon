@@ -12,7 +12,6 @@ import (
 )
 
 var (
-	migrationName = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	createPattern = regexp.MustCompile(`^create_(\w+?)(?:_table)?$`)
 	alterPattern  = regexp.MustCompile(`^.+_(?:to|from|in)_(\w+?)(?:_table)?$`)
 )
@@ -81,19 +80,20 @@ ALTER TABLE %[1]s;
 	return "-- +goose Up\n\n-- +goose Down\n"
 }
 
-// versionLayout 是版本的时间格式，例如 20261117123456。
-const versionLayout = "20060102150405"
-
 // nextVersion 返回当前 UTC 时间形式的版本，并保证大于 maxVersion：maxVersion 不早于现在时，
-// 取它之后的一秒（与 Laravel 相同，123459 之后是 123500）；maxVersion 不是合法的时间时加一。
-// 超过 lastVersion 时返回错误。
+// 取它之后的一秒（按真实时间进位，123459 之后是 123500）；maxVersion 不是合法 UTC 时间或超过 lastVersion 时返回错误。
 func nextVersion(maxVersion int64) (int64, error) {
 	version, _ := strconv.ParseInt(time.Now().UTC().Format(versionLayout), 10, 64)
-	if version <= maxVersion {
-		version = maxVersion + 1
-		if t, err := time.Parse(versionLayout, fmt.Sprintf("%014d", maxVersion)); err == nil {
-			version, _ = strconv.ParseInt(t.Add(time.Second).Format(versionLayout), 10, 64)
+	if maxVersion > 0 && version <= maxVersion {
+		t, err := time.Parse(versionLayout, fmt.Sprintf("%014d", maxVersion))
+		if err != nil || t.Year() < 1 {
+			return 0, errors.Newf("migrate: invalid migration version %014d", maxVersion)
 		}
+		next := t.Add(time.Second)
+		if next.Year() > 9999 {
+			return 0, errors.New("migrate: migration version overflow")
+		}
+		version, _ = strconv.ParseInt(next.Format(versionLayout), 10, 64)
 	}
 	if version > lastVersion {
 		return 0, errors.New("migrate: migration version overflow")
