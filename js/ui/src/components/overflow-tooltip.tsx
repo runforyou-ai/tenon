@@ -1,7 +1,7 @@
 // 容器级溢出悬浮提示：自动检测容器内被省略号截断的文本节点与超出宽度的单行输入控件，
 // 在鼠标悬停时弹出轻量提示显示完整内容，鼠标移出或滚动时立即消失。
 
-import { Box, Portal } from "@mantine/core"
+import { Box } from "@mantine/core"
 import {
   type CSSProperties,
   type FocusEvent,
@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 
 /** 浮层与目标元素之间的垂直间距（像素）。 */
 const TOOLTIP_GAP = 6
@@ -71,7 +72,7 @@ export interface UseOverflowTooltipResult {
     onMouseOver: (e: MouseEvent<HTMLElement>) => void
     onMouseOut: (e: MouseEvent<HTMLElement>) => void
     onPointerDown: () => void
-    onFocusIn: (e: FocusEvent<HTMLElement>) => void
+    onFocus: (e: FocusEvent<HTMLElement>) => void
   }
   portal: ReactNode
 }
@@ -253,7 +254,7 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
     [active, close],
   )
 
-  const onFocusIn = useCallback(
+  const onFocus = useCallback(
     (e: FocusEvent<HTMLElement>) => {
       if (e.target instanceof HTMLInputElement && !e.target.readOnly) {
         close()
@@ -262,18 +263,20 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
     [close],
   )
 
-  const portal = active ? (
-    <Portal>
-      <div
-        ref={tipRef}
-        role="tooltip"
-        className="tn-overflow-tooltip"
-        style={position ? { top: position.top, left: position.left } : { top: 0, left: 0, visibility: "hidden" }}
-      >
-        {active.text}
-      </div>
-    </Portal>
-  ) : null
+  const portal =
+    active && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={tipRef}
+            role="tooltip"
+            className="tn-overflow-tooltip"
+            style={position ? { top: position.top, left: position.left } : { top: 0, left: 0, visibility: "hidden" }}
+          >
+            {active.text}
+          </div>,
+          document.body,
+        )
+      : null
 
   return {
     ref: containerRef,
@@ -281,7 +284,7 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
       onMouseOver,
       onMouseOut,
       onPointerDown: close,
-      onFocusIn,
+      onFocus,
     },
     portal,
   }

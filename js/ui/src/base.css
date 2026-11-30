@@ -1187,7 +1187,7 @@ fieldset:disabled .tn-active:active {
 /* 容器级溢出悬浮提示：与主题中的 Tooltip 保持一致的深色气泡外观，仅作只读展示。 */
 .tn-overflow-tooltip {
   position: fixed;
-  z-index: 300;
+  z-index: 400;
   max-width: min(320px, calc(100vw - 16px));
   padding: 4px 8px;
   border-radius: var(--mantine-radius-sm);
