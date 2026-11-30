@@ -6,23 +6,40 @@ import { Box, Collapse, Group, Stack, Text, UnstyledButton } from "@mantine/core
 import { IconChevronRight } from "@tabler/icons-react"
 import type { CSSProperties, ReactNode } from "react"
 import { useRailSectionState } from "../app/layout"
+import { useOverflowTooltip } from "./overflow-tooltip"
 
 /** Inspector 的选项。 */
 export interface InspectorProps {
   /** 左侧字段名列宽（像素），默认 84，写入 --tn-inspector-label-width。 */
   labelWidth?: number
+  /** 是否自动为内部截断文本与超宽输入框提供悬停全文提示，默认 true。 */
+  overflowTooltip?: boolean
   className?: string
   style?: CSSProperties
   children: ReactNode
 }
 
 /** 侧栏属性检查器容器：承载若干 InspectorSection，并统一内部字段与编辑控件的密度。 */
-export function Inspector({ labelWidth, className, style, children }: InspectorProps): ReactNode {
+export function Inspector({
+  labelWidth,
+  overflowTooltip = true,
+  className,
+  style,
+  children,
+}: InspectorProps): ReactNode {
+  const { ref, handlers, portal } = useOverflowTooltip({ enabled: overflowTooltip })
   const vars: CSSProperties | undefined =
     labelWidth !== undefined ? ({ "--tn-inspector-label-width": `${labelWidth}px`, ...style } as CSSProperties) : style
   return (
-    <Box className={className ? `tn-inspector ${className}` : "tn-inspector"} data-tn-density="inspector" style={vars}>
+    <Box
+      ref={ref}
+      className={className ? `tn-inspector ${className}` : "tn-inspector"}
+      data-tn-density="inspector"
+      style={vars}
+      {...handlers}
+    >
       {children}
+      {portal}
     </Box>
   )
 }

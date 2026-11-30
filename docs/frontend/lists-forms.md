@@ -125,6 +125,7 @@ import { Select, Text } from "@mantine/core"
 ```
 
 - `Inspector` 自动应用 `data-tn-density="inspector"`，内部输入控件高度为 28px，字号保持 `sm`（13px），与纯文本值上下对齐，阅读态与编辑态字号一致。
+- `Inspector` 默认开启溢出悬浮提示（`overflowTooltip`）：内部被省略号截断的文本或超出宽度的单行输入框，鼠标悬停时弹出轻量气泡显示完整内容，移出或滚动后消失；其他区域可直接使用 `OverflowTooltip` 或 `useOverflowTooltip`。
 - `InspectorField` 左侧标签宽度默认 84px（可通过 `Inspector` 的 `labelWidth` 调整），多行内容传 `align="start"` 顶对齐。
 - `InspectorSection` 标题为 `sm`（13px 加粗），与字段标签（`xs` 12px）区分层级；传入 `collapsible` 与 `storeKey` 时按账号记住折叠状态。
 

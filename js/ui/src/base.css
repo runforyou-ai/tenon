@@ -1183,3 +1183,20 @@ fieldset:disabled .tn-active:active {
   outline: 1.5px solid color-mix(in srgb, var(--mantine-color-brand-5) 55%, transparent);
   outline-offset: -1.5px;
 }
+
+/* 容器级溢出悬浮提示：与主题中的 Tooltip 保持一致的深色气泡外观，仅作只读展示。 */
+.tn-overflow-tooltip {
+  position: fixed;
+  z-index: 300;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 4px 8px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-dark-filled);
+  color: var(--mantine-color-white);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+  box-shadow: var(--mantine-shadow-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
