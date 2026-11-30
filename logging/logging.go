@@ -1,0 +1,220 @@
+package logging
+
+import (
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/lmittmann/tint"
+	slogformatter "github.com/samber/slog-formatter"
+	slogmulti "github.com/samber/slog-multi"
+	"go.opentelemetry.io/otel/log"
+	"golang.org/x/term"
+)
+
+// 输出格式。
+const (
+	FormatJSON = "json"
+	FormatText = "text"
+)
+
+// 标准关联字段名。
+const (
+	AttrComponent    = "component"
+	AttrRequestID    = "request_id"
+	AttrTraceID      = "trace_id"
+	AttrSpanID       = "span_id"
+	AttrMessageID    = "message_id"
+	AttrAttempt      = "attempt"
+	AttrImpersonator = "impersonator"
+)
+
+// Config 是日志配置，对应配置文件的 logs 段；零值即输出到 stderr 的 Info 级别 JSON 日志。
+type Config struct {
+	Level     slog.Level            `yaml:"level"`      // 支持 debug、info、warn、error，以及 info+2 这类偏移写法。
+	Levels    map[string]slog.Level `yaml:"levels"`     // 按 component 字段覆盖 Level，例如 {http: warn, billing: debug}；框架组件的 component 见 docs/general/logging.md。
+	Format    string                `yaml:"format"`     // Format 为 json 或 text；空值按输出自动选择：输出到终端（或设置了 FORCE_COLOR）时是 text，其余（文件、管道、systemd、容器）是 json。json 供日志系统采集；text 供本地开发阅读，输出到终端时着色（遵守 NO_COLOR），采用面向可读性的紧凑文本格式。
+	AddSource bool                  `yaml:"add_source"` // 在日志中附加源码位置。
+	TimeZone  string                `yaml:"time_zone"`  // 日志时间使用的时区，例如 UTC、Asia/Shanghai；空值表示本地时区。
+	Writer    io.Writer             `yaml:"-"`          // 基础输出的目标，nil 表示 os.Stderr；只能在代码中设置。
+}
+
+// DefaultConfig 返回默认日志配置：Info 级别，格式按输出自动选择（终端是 text，其余是 json）。
+func DefaultConfig() Config {
+	return Config{Level: slog.LevelInfo}
+}
+
+// SetDefaults 实现 config.Defaulter，使 config.Load 自动填充默认值。
+func (c *Config) SetDefaults() { *c = DefaultConfig() }
+
+// Validate 检查输出格式与时区。
+func (c Config) Validate() error {
+	switch c.Format {
+	case "", FormatJSON, FormatText:
+	default:
+		return fmt.Errorf("format must be %q or %q", FormatJSON, FormatText)
+	}
+	if _, err := c.location(); err != nil {
+		return fmt.Errorf("time_zone: %w", err)
+	}
+	if _, ok := c.Levels[""]; ok {
+		return fmt.Errorf("levels: component name must not be empty")
+	}
+	return nil
+}
+
+// location 返回 TimeZone 对应的时区；空值返回 nil，表示记录的时间保持本地时区。
+func (c Config) location() (*time.Location, error) {
+	if c.TimeZone == "" {
+		return nil, nil
+	}
+	return time.LoadLocation(c.TimeZone)
+}
+
+// Option 扩展 New 构造的处理链。
+type Option func(*options)
+
+// options 是 New 的选项。
+type options struct {
+	formatters  []slogformatter.Formatter
+	middlewares []slogmulti.Middleware
+	handlers    []slog.Handler
+	export      log.LoggerProvider
+}
+
+// Format 追加字段格式化规则，例如 slogformatter.PIIFormatter("user")。
+// 格式化在分发之前执行，作用于所有输出。
+func Format(formatters ...slogformatter.Formatter) Option {
+	return func(o *options) { o.formatters = append(o.formatters, formatters...) }
+}
+
+// Pipe 追加 Handler 中间件，例如过滤或采样；按传入顺序由外到内执行，位于格式化之前。
+func Pipe(middlewares ...slogmulti.Middleware) Option {
+	return func(o *options) { o.middlewares = append(o.middlewares, middlewares...) }
+}
+
+// Fanout 追加输出，与基础输出并列接收日志，例如 Slack 告警或 syslog。
+// 各输出按自身的 Enabled 过滤级别；按条件分发可传入 slogmulti.Router().Handler()。
+func Fanout(handlers ...slog.Handler) Option {
+	return func(o *options) { o.handlers = append(o.handlers, handlers...) }
+}
+
+// New 按 cfg 构造 *slog.Logger，处理链由外到内为：
+//
+//	context 字段 → 组件级别 → Pipe 中间件 → 格式化 → 基础输出 + Fanout 输出 + Export
+//
+// 格式化默认包含 ErrorFormatter，并把字段中的时间值转换到 cfg.TimeZone（为空时是本地时区）。
+// New 只返回日志器，通常在入口处用 slog.SetDefault 安装它。cfg 不合法时 panic。
+func New(cfg Config, opts ...Option) *slog.Logger {
+	if err := cfg.Validate(); err != nil {
+		panic(fmt.Errorf("logging: %w", err))
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	loc, _ := cfg.location()
+
+	h := baseHandler(cfg, loc)
+	handlers := o.handlers
+	if o.export != nil {
+		handlers = append(handlers, newExportHandler(o.export, cfg))
+	}
+	if len(handlers) > 0 {
+		h = slog.NewMultiHandler(append([]slog.Handler{h}, handlers...)...)
+	}
+	formatters := append([]slogformatter.Formatter{ErrorFormatter()}, o.formatters...)
+	// 字段中的时间（包括分组中的）统一到记录时间的时区：没有设置 TimeZone 时是本地时区。
+	// 第三方组件写入的时间不一定是本地时区，例如 slog-chi 的 request.time、response.time 固定是 UTC。
+	fieldLoc := loc
+	if fieldLoc == nil {
+		fieldLoc = time.Local
+	}
+	formatters = append(formatters, slogformatter.TimezoneConverter(fieldLoc))
+	h = slogformatter.NewFormatterHandler(formatters...)(h)
+	if len(o.middlewares) > 0 {
+		h = slogmulti.Pipe(o.middlewares...).Handler(h)
+	}
+	if len(cfg.Levels) > 0 {
+		h = &componentHandler{inner: h, root: cfg.Level, levels: cfg.Levels}
+	}
+	return slog.New(NewContextHandler(h))
+}
+
+// minLevel 返回 Level 和各组件级别中最低的一个。输出放行到这个级别，由 componentHandler 负责按组件过滤。
+func (c Config) minLevel() slog.Level {
+	level := c.Level
+	for _, lv := range c.Levels {
+		level = min(level, lv)
+	}
+	return level
+}
+
+// baseHandler 按格式写入 cfg.Writer；loc 非空时把记录时间转换到该时区。
+func baseHandler(cfg Config, loc *time.Location) slog.Handler {
+	w := cfg.Writer
+	if w == nil {
+		w = os.Stderr
+	}
+	hopts := &slog.HandlerOptions{AddSource: cfg.AddSource, Level: cfg.minLevel()}
+	if loc != nil {
+		hopts.ReplaceAttr = func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
+				a.Value = slog.TimeValue(a.Value.Time().In(loc))
+			}
+			return a
+		}
+	}
+	if textFormat(cfg.Format, terminal(w)) {
+		return tint.NewTextHandler(w, &tint.Options{
+			AddSource:   hopts.AddSource,
+			Level:       hopts.Level,
+			ReplaceAttr: hopts.ReplaceAttr,
+			TimeFormat:  textTimeFormat,
+			NoColor:     !colorful(w),
+		})
+	}
+	return slog.NewJSONHandler(w, hopts)
+}
+
+// textTimeFormat 是 text 格式的时间格式：带日期，跨天查看或按时间关联日志时没有歧义。
+const textTimeFormat = "2006-01-02 15:04:05.000"
+
+// textFormat 报告是否使用 text 格式：显式指定时按指定的；没有指定时，输出到终端（开发时）用 text，
+// 其余（生产环境的文件、管道、systemd、容器）用 json。
+func textFormat(format string, terminal bool) bool {
+	if format == "" {
+		return terminal
+	}
+	return format == FormatText
+}
+
+// terminal 报告 w 是否按终端处理：w 是终端，或者设置了 FORCE_COLOR（非空且不是 0）。程序的输出经管道转给终端时
+// 设置 FORCE_COLOR，例如 tenon dev 把应用的输出同时写进终端和日志文件，日志照样是着色的 text 格式。
+func terminal(w io.Writer) bool {
+	if v := os.Getenv("FORCE_COLOR"); v != "" && v != "0" {
+		return true
+	}
+	f, ok := w.(interface{ Fd() uintptr })
+	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// colorful 报告是否为 w 输出颜色：w 按终端处理且未设置 NO_COLOR（https://no-color.org）。
+func colorful(w io.Writer) bool {
+	return os.Getenv("NO_COLOR") == "" && terminal(w)
+}
+
+// Or 返回 l，l 为 nil 时返回当前的 slog.Default()。框架组件用它解析可选的 Logger 参数。
+// 不是 New 构造的日志器会补上 context 字段和 ErrorFormatter。
+func Or(l *slog.Logger) *slog.Logger {
+	if l == nil {
+		l = slog.Default()
+	}
+	h := l.Handler()
+	if _, ok := h.(contextHandler); ok {
+		return l
+	}
+	return slog.New(NewContextHandler(slogformatter.NewFormatterHandler(ErrorFormatter())(h)))
+}

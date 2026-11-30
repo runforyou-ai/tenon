@@ -1,0 +1,9 @@
+# 开发环境覆盖配置，见 Tenon 文档的 configuration.md。
+# 生产环境推荐的默认值由框架及应用 Config.SetDefaults 提供，此处仅列出本地开发需要覆盖的项。
+# 本机个人覆盖写在 config/local.yaml（不提交）；开发时 tenon dev 会再叠加 .tenon/dev.yaml。
+http:
+  addr: ":8080"
+  public_url: ${APP_URL:-http://localhost:8080}
+
+logs:
+  level: ${LOG_LEVEL:-info}

@@ -1,0 +1,1280 @@
+/*
+ * @tenon/ui 的完整样式：基础样式加上通知、日期、表格与后台布局样式。颜色全部来自主题的 CSS 变量，
+ * 亮色和暗色各定义一次语义变量，组件只用语义变量。
+ */
+@import "./base.css";
+@import "@mantine/notifications/styles.css";
+@import "@mantine/nprogress/styles.css";
+@import "@mantine/spotlight/styles.css";
+@import "@mantine/dates/styles.css";
+@import "mantine-datatable/styles.css";
+
+/* ———————————————— 应用外壳 ———————————————— */
+
+.tn-shell {
+  --app-shell-border-color: var(--tn-border);
+}
+
+.tn-shell .mantine-AppShell-main {
+  min-height: 100dvh;
+}
+
+/* 侧栏比内容区深一档。 */
+.tn-navbar {
+  background: var(--tn-navbar);
+}
+
+.tn-navbar-scroll {
+  min-height: 0;
+}
+
+.tn-nav-drawer-content {
+  background: var(--tn-navbar);
+}
+
+.tn-nav-drawer-body {
+  height: 100%;
+}
+
+.tn-nav-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--tn-navbar);
+}
+
+.tn-nav-drawer-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  height: var(--tn-header-height, 52px);
+  padding-inline: var(--mantine-spacing-md) var(--mantine-spacing-sm);
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.tn-nav-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.tn-header-inner {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-inline: var(--mantine-spacing-md);
+}
+
+/* 顶栏左边：收起侧栏的按钮（窄屏是汉堡按钮）和标志。 */
+.tn-header-start {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding-right: 16px;
+}
+
+.tn-header-end {
+  flex-shrink: 0;
+}
+
+/* 侧栏顶部的搜索入口：像一个输入框。 */
+.tn-nav-search-wrap {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-sm) 0;
+}
+
+.tn-nav-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--tn-border-strong);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+
+  & span {
+    flex: 1;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--tn-border-hover);
+    }
+  }
+}
+
+.tn-nav {
+  padding-block: var(--mantine-spacing-sm);
+}
+
+/* 菜单项。第一级：左右留 8px，浅色底的图标；当前页面主色实底、白字。分组是 button，所以宽度要写明。 */
+.tn-nav-item {
+  --tn-nav-indent: 8px;
+  width: calc(100% - var(--tn-nav-indent) - 8px);
+  margin: 1px 8px 1px var(--tn-nav-indent);
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+
+  & .mantine-NavLink-section[data-position="left"] {
+    margin-inline-end: var(--mantine-spacing-sm);
+  }
+
+  & .mantine-NavLink-body {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .mantine-NavLink-label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--tn-hover-strong);
+    }
+  }
+
+  /* 当前页面所在的分组 */
+  &[data-in-path] {
+    color: var(--mantine-primary-color-filled);
+    font-weight: 600;
+  }
+
+  &[data-active],
+  &[data-active]:hover {
+    background-color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-white);
+    font-weight: 600;
+  }
+}
+
+.tn-nav-drawer .tn-nav-search {
+  height: 36px;
+}
+
+.tn-nav-drawer .tn-nav-item {
+  min-height: 40px;
+}
+
+.tn-nav-chevron {
+  transition: transform 200ms ease;
+}
+
+.tn-nav-item[data-opened] .tn-nav-chevron {
+  transform: rotate(90deg);
+}
+
+/* 下级菜单：左侧一条竖线（对准上级图标的中线），向右缩进；每深一级再缩进 16px。 */
+.tn-nav-item:not([data-depth="0"]) {
+  --tn-nav-indent: calc(29px + (var(--tn-nav-depth) - 1) * 16px);
+  padding: 6px 10px;
+  border-left: 1px solid var(--tn-border-muted);
+  border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+  color: var(--tn-text-secondary);
+
+  & .mantine-NavLink-section[data-position="left"] {
+    margin-inline-end: 8px;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--mantine-color-text);
+    }
+  }
+
+  &[data-in-path] {
+    color: var(--mantine-primary-color-filled);
+  }
+
+  &[data-active],
+  &[data-active]:hover {
+    border-left-color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-white);
+  }
+}
+
+/* 收起时的窄栏：40px 的图标按钮，当前分组主色实底。 */
+.tn-nav-collapsed,
+.tn-nav-search-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.tn-nav-search-rail {
+  padding-top: var(--mantine-spacing-sm);
+}
+
+.tn-nav-rail-item {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--tn-text-secondary);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--tn-hover-strong);
+      color: var(--mantine-color-text);
+    }
+  }
+
+  &[data-active],
+  &[data-active]:hover {
+    background-color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-white);
+  }
+}
+
+.tn-nav-divider {
+  width: 24px;
+  height: 1px;
+  margin-top: 4px;
+  background: var(--tn-border-strong);
+}
+
+.tn-nav-menu-item[data-active] {
+  background-color: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-weight: 600;
+}
+
+.tn-frame-stage {
+  position: relative;
+  min-height: calc(100dvh - var(--app-shell-header-offset, 0rem));
+}
+
+.tn-frame-stage[data-full-bleed] {
+  height: calc(100dvh - var(--app-shell-header-offset, 0rem));
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tn-content {
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+}
+
+/* 铺满的页面：高度是顶栏以下的整个窗口，内容区不滚动，页面中的各栏自己滚动。 */
+.tn-content[data-full-bleed] {
+  height: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 47.99em) {
+  .tn-header-inner {
+    padding-inline: var(--mantine-spacing-sm);
+  }
+
+  .tn-header-start {
+    flex-shrink: 1;
+    min-width: 0;
+    padding-right: var(--mantine-spacing-sm);
+  }
+}
+
+/* ———————————————— 标签栏 ———————————————— */
+
+/*
+ * 标签栏在顶栏中间，上下居中，32px 高（与两侧的图标按钮同高）。底部一条细线，只覆盖已经打开的标签和两端的箭头，
+ * 标签站在线上，连成一个整体：
+ *   - 未选中的标签没有底色，相邻的之间一条细竖线；悬停时缩进的灰底；
+ *   - 选中的标签是主色实底、白字，底部左右外翻的圆弧落在底线上。
+ */
+.tn-tabbar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  margin-right: var(--mantine-spacing-sm);
+}
+
+.tn-tab-strip {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  min-width: 0;
+  height: 32px;
+  box-shadow: inset 0 -1px 0 var(--tn-border-strong);
+}
+
+/* 放不下时收缩并左右滚动（滚动条隐藏，用两端的箭头）；还有被挡住的标签的一端渐隐，底线一起渐隐。 */
+.tn-tab-scroller {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: flex-end;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &[data-fade-left] {
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+
+  &[data-fade-right] {
+    mask-image: linear-gradient(to left, transparent, #000 28px);
+  }
+
+  &[data-fade-left][data-fade-right] {
+    mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  }
+}
+
+/* 一组标签（固定或未固定）：拖动被限制在组内。 */
+.tn-tab-group {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+/* 未选中的标签和两端的箭头：悬停时灰底的顶部与标签齐平，左、右和底部各留 3px（画在 ::after 上，::before 是竖线）。 */
+.tn-tab,
+.tn-tab-arrow {
+  position: relative;
+  isolation: isolate;
+  color: var(--tn-text-secondary);
+
+  @media (hover: hover) {
+    &:not([data-active], :disabled):hover {
+      color: var(--mantine-color-text);
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0 3px 3px;
+        z-index: -1;
+        border-radius: var(--mantine-radius-sm);
+        background-color: var(--tn-tab-hover);
+      }
+    }
+  }
+}
+
+.tn-tab-arrow {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 26px;
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+}
+
+.tn-tab {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  max-width: 220px;
+  /* 左边的图标线条离边框还有约 2px 的空白，汉字却几乎撑满字框，所以右边多留一些，看起来左右才均匀。 */
+  padding-inline: 16px 20px;
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  touch-action: none;
+  user-select: none;
+
+  &[data-pinned] {
+    padding-right: 18px;
+  }
+
+  /* 选中：主色实底、白字，与侧栏菜单的选中样式一致；底部左右各向外伸出一段反向圆弧。 */
+  &[data-active] {
+    z-index: 1;
+    background-color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-white);
+    font-weight: 600;
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      width: 6px;
+      height: 6px;
+      pointer-events: none;
+    }
+
+    &::before {
+      left: -6px;
+      background: radial-gradient(circle at 0 0, transparent 5.5px, var(--mantine-primary-color-filled) 6px);
+    }
+
+    &::after {
+      right: -6px;
+      background: radial-gradient(circle at 100% 0, transparent 5.5px, var(--mantine-primary-color-filled) 6px);
+    }
+  }
+}
+
+/* 未选中的标签之间一条细竖线（是否显示由代码按整行的顺序算出）；悬停的标签两侧不显示。 */
+.tn-tab[data-separator]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 14px;
+  transform: translateY(-50%);
+  background: var(--tn-border-muted);
+}
+
+@media (hover: hover) {
+  .tn-tab[data-separator]:hover::before,
+  .tn-tab:hover + .tn-tab[data-separator]::before {
+    display: none;
+  }
+}
+
+.tn-tab[data-dragging] {
+  z-index: 2;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-sm);
+  cursor: grabbing;
+}
+
+.tn-tab[data-dragging]::before,
+.tn-tab[data-dragging] + .tn-tab::before {
+  display: none;
+}
+
+.tn-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tn-tab-pin {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.tn-tab-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mantine-color-deep-orange-5);
+}
+
+/* 最后一个标签右边的刷新按钮：跟在标签后面；放不下时固定在标签栏的最右端。 */
+.tn-tab-reload {
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+/* ———————————————— 表格 ———————————————— */
+
+/* 列设置（mantine-datatable 自带）：表头上不显示隐藏列的按钮，显示哪些列在表格上方的“列设置”菜单中选择。
+   表头保持干净，标题和下面的内容左对齐。 */
+.tn-datatable .mantine-datatable-header-cell-toggleable-icon {
+  display: none;
+}
+
+/* 表格加载遮罩与 LoadingOverlay 对齐：覆盖整张表格、62% 轻磨砂背景与 150ms 淡入淡出。 */
+.tn-datatable .mantine-datatable-loader {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tn-surface) 62%, transparent);
+  backdrop-filter: blur(1.5px);
+  transition: opacity 150ms ease;
+}
+
+/* 列表筛选栏：桌面端按字段类型保持紧凑固定宽度，窄屏自动排成两列网格填满可用宽度。 */
+.tn-filter-wide {
+  width: 180px;
+}
+
+.tn-filter-select {
+  width: 150px;
+}
+
+.tn-filter-bool {
+  width: 120px;
+}
+
+.tn-filter-multi {
+  min-width: 160px;
+}
+
+@media (max-width: 47.99em) {
+  .tn-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mantine-spacing-xs);
+    align-items: start;
+  }
+
+  .tn-filters .tn-filter-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .tn-filters .tn-filters-clear {
+    justify-self: start;
+  }
+
+  /* 窄屏横向滚动表格时，展开行内容固定贴合可视区域宽度，避免必须左右拖动才能看详情。 */
+  .tn-datatable .mantine-datatable-row-expansion-cell-content {
+    position: sticky;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--mantine-spacing-md) - 2px);
+  }
+}
+
+/* ———————————————— Rail 布局（RailLayout） ———————————————— */
+
+/* 代为登录提示条：使用 deep-orange 注意色，亮色和暗色模式自适应。 */
+.tn-impersonation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  min-height: 36px;
+  padding: 5px var(--mantine-spacing-md);
+  background: var(--mantine-color-deep-orange-light);
+  color: var(--mantine-color-deep-orange-light-color);
+  border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-deep-orange-6) 30%, transparent);
+}
+
+.tn-rail-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--tn-canvas);
+}
+
+.tn-rail-banner {
+  flex-shrink: 0;
+}
+
+/*
+ * 最左侧是默认 56px 的模块图标栏，底色与画布相同；右侧的工作区是一张四周微留白的圆角浮岛卡片，
+ * 其中是二级导航（默认 260px，RailLayout 的 navWidth 设置，可以收起）和内容。窄屏时卡片贴边无圆角，二级导航是抽屉。
+ */
+.tn-rail {
+  --tn-rail-rail: 56px;
+  --tn-rail-secondary: 260px;
+  --tn-rail-header: 52px;
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--tn-canvas);
+}
+
+.tn-rail-shell > .tn-rail {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.tn-rail-rail {
+  display: flex;
+  width: var(--tn-rail-rail);
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  padding-block: 6px;
+}
+
+.tn-rail-logo {
+  display: grid;
+  height: var(--tn-rail-header);
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.tn-rail-top {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+
+/* 模块的列表占满图标栏的宽度，图标右上角的徽标不被滚动区域裁掉。 */
+.tn-rail-modules {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  padding-top: 4px;
+  overflow-y: auto;
+}
+
+.tn-rail-module {
+  position: relative;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: var(--mantine-radius-md);
+  color: var(--tn-muted);
+
+  &:not([aria-current]):hover {
+    background: var(--tn-rail-hover);
+    color: var(--tn-text);
+  }
+
+  &[aria-current] {
+    background: var(--mantine-primary-color-light);
+    color: var(--mantine-primary-color-light-color);
+  }
+}
+
+.tn-rail-module-icon {
+  display: grid;
+  place-items: center;
+}
+
+.tn-rail-module-expand {
+  position: absolute;
+  opacity: 0;
+}
+/* 模块的徽标在图标的右上角，例如待处理数、未读数。 */
+.tn-rail-module-badge {
+  position: absolute;
+  top: -3px;
+  left: 24px;
+  display: flex;
+  pointer-events: none;
+}
+
+.tn-rail-module[data-expand]:is(:hover, :focus-visible) {
+  .tn-rail-module-icon {
+    opacity: 0;
+  }
+
+  .tn-rail-module-expand {
+    opacity: 1;
+  }
+}
+
+.tn-rail-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  padding-bottom: 4px;
+}
+
+.tn-rail-workspace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin: 6px 6px 6px 0;
+  border: 1px solid var(--tn-border);
+  border-radius: 10px;
+  background: var(--tn-surface);
+}
+
+.tn-rail-secondary {
+  width: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
+  transition: width 160ms ease;
+}
+
+.tn-rail[data-open] .tn-rail-secondary {
+  width: var(--tn-rail-secondary);
+}
+
+.tn-rail-secondary-inner,
+.tn-rail-secondary-drawer {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.tn-rail-secondary-inner {
+  width: var(--tn-rail-secondary);
+  border-right: 1px solid var(--tn-border);
+}
+
+.tn-rail-secondary-drawer {
+  height: 100dvh;
+  background: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
+}
+
+.tn-rail-secondary-header {
+  min-height: var(--tn-rail-header, 52px);
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.tn-rail-secondary-drawer .tn-rail-secondary-header {
+  padding-top: env(safe-area-inset-top);
+  min-height: calc(var(--tn-rail-header, 52px) + env(safe-area-inset-top));
+}
+
+.tn-rail-secondary-content {
+  flex: 1;
+  min-height: 0;
+}
+
+.tn-rail-secondary-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--tn-border);
+}
+
+.tn-rail-secondary-drawer .tn-rail-secondary-footer {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+
+/* 二级导航的链接 32px 高、13px 的字，单行显示并省略溢出文字。 */
+.tn-rail-secondary .mantine-NavLink-root,
+.tn-rail-secondary-drawer .mantine-NavLink-root {
+  height: 32px;
+  padding-block: 0;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.tn-rail-secondary .mantine-NavLink-section,
+.tn-rail-secondary-drawer .mantine-NavLink-section {
+  flex-shrink: 0;
+}
+
+.tn-rail-secondary .mantine-NavLink-body,
+.tn-rail-secondary-drawer .mantine-NavLink-body {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tn-rail-secondary .mantine-NavLink-label,
+.tn-rail-secondary-drawer .mantine-NavLink-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.tn-rail-section {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--tn-border);
+}
+
+.tn-rail-secondary-content nav > .tn-rail-section:first-child,
+.tn-rail-secondary-content nav > .mantine-TextInput-root + .tn-rail-section,
+.tn-rail-secondary-content [data-slot="nav"] > .tn-rail-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.tn-rail-section-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.tn-rail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 10px 4px;
+  color: var(--tn-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
+
+  &[data-collapsible] {
+    border-radius: var(--mantine-radius-sm);
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--tn-muted);
+      }
+    }
+  }
+}
+
+.tn-rail-section-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tn-rail-section-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tn-rail-section-chevron {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+
+.tn-rail-section-title[data-opened] .tn-rail-section-chevron {
+  transform: rotate(90deg);
+}
+
+.tn-rail-main-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tn-rail-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.tn-rail-page {
+  padding: 28px 24px 24px;
+}
+
+/* 铺满的页面（staticData.fullBleed）：内容区不滚动，页面占满它的宽度和高度，页面中的各栏自己滚动。 */
+.tn-rail-main[data-full-bleed] {
+  overflow: hidden;
+}
+.tn-rail-full {
+  height: 100%;
+}
+
+.tn-rail[data-compact] .tn-rail-rail {
+  padding-block: 0;
+}
+
+.tn-rail[data-compact] .tn-rail-workspace {
+  margin: 0;
+  border: 0;
+  border-left: 1px solid var(--tn-border);
+  border-radius: 0;
+}
+
+@media (max-width: 47.99em) {
+  .tn-rail-page {
+    padding: 20px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tn-rail-secondary,
+  .tn-rail-section-chevron {
+    transition: none;
+  }
+}
+
+/* 跳到主要内容的链接：平时在屏幕外，用 Tab 键聚焦时出现在左上角。 */
+.tn-skip-link {
+  position: fixed;
+  top: -80px;
+  left: 16px;
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-color-white);
+
+  &:focus {
+    top: 8px;
+  }
+}
+
+/* ———————————————— 表格 ———————————————— */
+
+.tn-datatable thead th {
+  background: var(--tn-canvas);
+  color: var(--tn-muted);
+  font-weight: 500;
+}
+
+.tn-datatable tbody td {
+  background: var(--tn-surface);
+}
+
+/* ———————————————— 输入框触发补全（TriggerMenu） ———————————————— */
+
+.tn-trigger-menu {
+  position: absolute;
+  left: 0;
+  z-index: 20;
+  background: var(--tn-surface);
+  border-color: var(--tn-border);
+}
+
+.tn-trigger-menu[data-position="top"] {
+  bottom: 100%;
+  margin-bottom: 4px;
+}
+
+.tn-trigger-menu[data-position="bottom"] {
+  top: 100%;
+  margin-top: 4px;
+}
+
+.tn-trigger-header {
+  padding: 4px 8px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--tn-border);
+  font-size: var(--mantine-font-size-xs);
+  color: var(--tn-muted);
+}
+
+.tn-trigger-item {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--tn-text);
+  transition: background-color 100ms ease;
+}
+
+.tn-trigger-item:hover {
+  background: var(--tn-hover);
+}
+
+.tn-trigger-item[data-active] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+}
+
+/* ———————————————— 时间窗口选择器（PeriodPicker） ———————————————— */
+
+.tn-period-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.tn-period-presets {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tn-period-range {
+  width: 220px;
+}
+
+.tn-period-granularity {
+  width: 104px;
+}
+
+.tn-period-preset-select {
+  width: 120px;
+}
+
+@media (max-width: 47.99em) {
+  .tn-period-picker {
+    width: 100%;
+  }
+
+  .tn-period-presets {
+    width: 100%;
+  }
+
+  .tn-period-range {
+    flex: 1 1 180px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .tn-period-granularity {
+    flex: 0 1 104px;
+    width: auto;
+    min-width: 88px;
+  }
+}
+
+/* ———————————————— 工作台密度作用域（dense / inspector） ———————————————— */
+
+/*
+ * 将控件高度与字号解耦：工具条（dense）使用 30px 控件，检查器（inspector）使用 28px 控件，
+ * 内部字号始终保持 sm（13px），与相邻纯文本值一致。
+ */
+[data-tn-density="dense"] {
+  --tn-control-height: 30px;
+  --tn-button-padding-x: 10px;
+
+  & .mantine-Input-wrapper {
+    --input-height-sm: 30px;
+    --input-padding-y-sm: 4px;
+  }
+
+  & .mantine-Button-root {
+    --button-height-sm: 30px;
+    --button-padding-x-sm: 10px;
+  }
+
+  & .mantine-ActionIcon-root {
+    --ai-size-input-sm: 30px;
+  }
+
+  & .mantine-SegmentedControl-root {
+    --sc-padding-sm: 4px 10px;
+  }
+}
+
+[data-tn-density="inspector"] {
+  --tn-control-height: 28px;
+  --tn-button-padding-x: 10px;
+
+  & .mantine-Input-wrapper {
+    --input-height-sm: 28px;
+    --input-padding-y-sm: 3px;
+  }
+
+  & .mantine-Button-root {
+    --button-height-sm: 28px;
+    --button-padding-x-sm: 10px;
+  }
+
+  & .mantine-ActionIcon-root {
+    --ai-size-input-sm: 28px;
+  }
+
+  & .mantine-SegmentedControl-root {
+    --sc-padding-sm: 3px 8px;
+  }
+}
+
+/* ———————————————— 多栏面板（Pane） ———————————————— */
+
+.tn-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tn-pane[data-border="left"],
+.tn-pane[data-border="both"] {
+  border-left: 1px solid var(--tn-border);
+}
+
+.tn-pane[data-border="right"],
+.tn-pane[data-border="both"] {
+  border-right: 1px solid var(--tn-border);
+}
+
+.tn-pane-header {
+  flex: none;
+  min-height: var(--tn-rail-header, 52px);
+  padding-inline: var(--tn-pane-px);
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.tn-pane-header[data-fixed] {
+  height: var(--tn-rail-header, 52px);
+}
+
+.tn-pane-toolbar {
+  flex: none;
+  padding: 8px var(--tn-pane-px);
+  border-bottom: 1px solid var(--tn-border);
+  background: color-mix(in srgb, var(--tn-surface) 70%, var(--tn-canvas));
+}
+
+.tn-pane-body-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tn-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 外层整页或整区展示加载覆层时隐藏面板和表格内嵌的遮罩与转圈，避免双重叠加。 */
+[data-loading-active] :is(.tn-pane-body-shell, .tn-datatable) .tn-loading-overlay,
+[data-loading-active] .tn-datatable .mantine-datatable-loader {
+  opacity: 0;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.tn-pane-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.tn-pane-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.tn-pane-resize-handle:hover::after,
+.tn-pane-resize-handle:focus-visible::after,
+.tn-pane-resize-handle[data-dragging]::after {
+  background: var(--mantine-primary-color-filled);
+}
+
+.tn-pane-resize-handle:focus-visible {
+  outline: none;
+}
+
+/* ———————————————— 侧栏属性检查器（Inspector） ———————————————— */
+
+.tn-inspector {
+  display: flex;
+  flex-direction: column;
+}
+
+.tn-inspector-section {
+  padding: 12px var(--tn-pane-px);
+  border-top: 1px solid var(--tn-border);
+}
+
+.tn-inspector-section:first-child,
+.tn-inspector-section[data-no-divider] {
+  border-top: 0;
+}
+
+.tn-inspector-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tn-inspector-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  color: var(--tn-text);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.tn-inspector-section-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.tn-inspector-section-extra {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.tn-inspector-chevron {
+  flex-shrink: 0;
+  color: var(--tn-muted);
+  transition: transform 150ms ease;
+}
+
+.tn-inspector-section-toggle[data-opened] .tn-inspector-chevron {
+  transform: rotate(90deg);
+}
+
+.tn-inspector-field {
+  min-height: 28px;
+}
+
+.tn-inspector-field-label {
+  flex: none;
+  width: var(--tn-inspector-label-width, 84px);
+}
+
+.tn-inspector-field[data-align="start"] .tn-inspector-field-label {
+  padding-top: 6px;
+}
+
+.tn-inspector-field-value {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 顶对齐行的标签按 28px 控件首行中线定位；值区默认下移 5px 与之对齐，首行为 28px 表单控件时保持 0。 */
+.tn-inspector-field[data-align="start"] .tn-inspector-field-value {
+  padding-top: 5px;
+}
+
+.tn-inspector-field[data-align="start"]
+  .tn-inspector-field-value:has(
+    > :first-child:is(
+        .mantine-InputWrapper-root,
+        .mantine-Input-wrapper,
+        .mantine-SegmentedControl-root,
+        .mantine-Button-root:not([data-size="compact-xs"])
+      ),
+    > :first-child
+      > :first-child:is(
+        .mantine-InputWrapper-root,
+        .mantine-Input-wrapper,
+        .mantine-SegmentedControl-root,
+        .mantine-Button-root:not([data-size="compact-xs"])
+      )
+  ) {
+  padding-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tn-inspector-chevron,
+  .tn-pane-resize-handle::after,
+  .tn-datatable .mantine-datatable-loader {
+    transition: none;
+  }
+}

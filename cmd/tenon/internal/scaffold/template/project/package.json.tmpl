@@ -1,0 +1,22 @@
+{
+  "name": "[[.Slug]]",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@[[.BunVersion]]",
+  "workspaces": [
+    "apps/web",
+    "packages/client",
+    "tenon/js/client",
+    "tenon/js/host",
+    "tenon/js/start",
+    "tenon/js/ui"
+  ],
+  "scripts": {
+    "dev": "go tool tenon dev",
+    "build": "go tool tenon build",
+    "generate": "go tool tenon generate",
+    "check": "go tool tenon check",
+    "agents": "go tool tenon agents",
+    "typecheck": "bun run --filter './apps/*' --filter './clients/*' typecheck"
+  }
+}

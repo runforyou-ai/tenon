@@ -1,0 +1,79 @@
+import { useState, type FormEvent } from "react"
+import { ActionIcon, Alert, Button, Checkbox, Container, Group, Paper, Stack, Text, TextInput, Title } from "@mantine/core"
+import { IconX } from "@tabler/icons-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { createFileRoute } from "@tanstack/react-router"
+import { SiteLayout[[if .MultiLanguage]], useT[[end]] } from "@tenon/ui"
+import { isApiError, type Todo } from "@[[.Slug]]/client/api"
+import { api } from "../api"
+
+export const Route = createFileRoute("/")({
+  staticData: { title: [[if .MultiLanguage]]"todo.title"[[else]]"待办"[[end]] },
+  component: Todos,
+})
+
+function Todos() {
+[[- if .MultiLanguage]]
+  const t = useT()
+[[- end]]
+  const queryClient = useQueryClient()
+  const todos = useQuery({ queryKey: ["todo"], queryFn: () => api.todo.list() })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["todo"] })
+
+  const [title, setTitle] = useState("")
+  const create = useMutation({
+    mutationFn: () => api.todo.create({ title }),
+    onSuccess: () => {
+      setTitle("")
+      return refresh()
+    },
+  })
+  const toggle = useMutation({
+    mutationFn: (todo: Todo) => api.todo.update(todo.id, { done: !todo.done }),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({ mutationFn: (todo: Todo) => api.todo.delete(todo.id), onSuccess: refresh })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (title.trim()) create.mutate()
+  }
+
+  const error = todos.error ?? create.error ?? toggle.error ?? remove.error
+  return (
+    <SiteLayout brand={[[if .MultiLanguage]]t("app.web")[[else]][[printf "%q" .Name]][[end]]}>
+      <Container size="xs" py="xl">
+        <Title order={2}>{[[if .MultiLanguage]]t("app.web")[[else]][[printf "%q" .Name]][[end]]}</Title>
+        <form onSubmit={submit}>
+          <Group mt="md" gap="xs">
+            <TextInput flex={1} value={title} onChange={(e) => setTitle(e.currentTarget.value)} placeholder={[[if .MultiLanguage]]t("todo.placeholder")[[else]]"要做什么？"[[end]]} autoFocus />
+            <Button type="submit" loading={create.isPending}>
+              {[[if .MultiLanguage]]t("todo.add")[[else]]"添加"[[end]]}
+            </Button>
+          </Group>
+        </form>
+        {error && (
+          <Alert color="red" mt="md">
+            {isApiError(error) ? (error.detail ?? error.message) : String(error)}
+          </Alert>
+        )}
+        <Paper mt="md">
+          <Stack gap={0}>
+            {(todos.data ?? []).map((todo) => (
+              <Group key={todo.id} justify="space-between" px="md" py="xs">
+                <Checkbox
+                  checked={todo.done}
+                  onChange={() => toggle.mutate(todo)}
+                  label={<Text td={todo.done ? "line-through" : undefined}>{todo.title}</Text>}
+                />
+                <ActionIcon variant="subtle" color="gray" onClick={() => remove.mutate(todo)} aria-label={[[if .MultiLanguage]]t("todo.delete")[[else]]"删除"[[end]]}>
+                  <IconX size={16} />
+                </ActionIcon>
+              </Group>
+            ))}
+          </Stack>
+        </Paper>
+      </Container>
+    </SiteLayout>
+  )
+}

@@ -1,0 +1,13 @@
+module [[.Module]]
+
+go [[.GoVersion]]
+
+ignore node_modules
+
+require github.com/runforyou-ai/tenon [[.TenonVersion]]
+[[- if .TenonDir]]
+
+replace github.com/runforyou-ai/tenon => [[.TenonDir]]
+[[- end]]
+
+tool github.com/runforyou-ai/tenon/cmd/tenon

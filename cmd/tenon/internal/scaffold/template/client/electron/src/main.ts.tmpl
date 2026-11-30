@@ -1,0 +1,61 @@
+// 桌面端的主进程：在窗口中打开前端 apps/[[.Frontend]]（挂在 [[.Base]]），接口转发到服务器，用户在浏览器中登录。
+// 下面逐项加上桌面能力，不需要的删掉那一行。
+
+import {
+  autostart,
+  badge,
+  createHost,
+  deepLinks,
+  logs,
+  notifications,
+  singleInstance,
+  standardMenu,
+  tray,
+  windowState,
+} from "@tenon/electron/main"
+import { autoUpdate } from "@tenon/electron/update"
+import { app, nativeImage } from "electron"
+import { join } from "node:path"
+
+const appId = "com.[[.Scope]].[[.Name]]" // 与 electron-builder.yml 的 appId 相同
+
+// 服务器的地址：接口转发到这里，用户也在这里登录。tenon dev 运行时是本机的应用（TENON_SERVER）。
+const server = process.env.TENON_SERVER ?? "https://example.com"
+
+// 打包出的文件在 dist 中：主进程、preload 和按 SPA 模式构建的前端（renderer）。app.getAppPath() 开发时是客户端的目录，
+// 安装后是 app.asar。
+const dist = join(app.getAppPath(), "dist")
+
+logs() // 主进程的日志写入文件，收集崩溃报告
+
+const host = createHost({
+  id: "[[.Name]]", // 也是授权服务器中登记的 client ID
+  server,
+  base: "[[.Base]]",
+  renderer: join(dist, "renderer"),
+  preload: join(dist, "preload.js"),
+  dev: process.env.TENON_DEV_FRONTEND, // tenon dev 运行时是前端开发服务器的地址
+  window: { title: "[[.Title]]" },
+})
+
+windowState(host) // 记住窗口的位置和大小
+standardMenu(host) // 应用菜单（macOS 的编辑快捷键）和右键菜单
+autoUpdate(host) // 自动更新，服务端要求升级时立即更新；更新源见 electron-builder.yml 的 publish
+notifications(host, { appId }) // 系统通知：页面调用 host()?.notify?.({ title, body, path })
+badge(host) // 未读角标：页面调用 host()?.badge?.(count)
+// 关闭窗口时隐藏到托盘，应用继续运行。图标在 assets 中（tray@2x.png 用于高分屏），换成应用自己的。
+tray(host, { title: "[[.Title]]", icon: nativeImage.createFromPath(join(app.getAppPath(), "assets", "tray.png")) }).catch(
+  (err) => console.error("tray", err),
+)
+autostart(host, { name: "[[.Name]]" }) // 开机自启：页面调用 host()?.autostart?.set(true)
+const openLink = deepLinks(host, { scheme: "[[.Name]]", base: "[[.Base]]" }) // [[.Name]]://open[[.Base]]… 打开对应的页面
+
+// 只运行一个实例：再次打开（包括点击深度链接）时回到已有的窗口。
+if (singleInstance(host, openLink)) {
+  host.start().catch((err) => {
+    console.error(err)
+    app.exit(1)
+  })
+}
+
+app.on("window-all-closed", () => app.quit())

@@ -1,0 +1,175 @@
+auth.unauthenticated: Authentication required
+auth.forbidden: Permission denied
+auth.impersonation_forbidden: This action cannot be performed while impersonating
+auth.confirm_required: Please confirm your identity first
+auth.two_factor_required: Two-factor authentication is required
+auth.method_required: Sign in again with a required method
+auth.read_only: Write operations are not allowed in read-only mode
+http.cross_site: Cross-site request rejected, please retry from this site
+url.invalid_signature: Invalid link
+url.expired: This link has expired
+pdf.unavailable: PDF service is temporarily unavailable, please try again later
+feature.invalid: Invalid feature flag setting
+page.invalid_cursor: Invalid pagination cursor
+period.invalid_range: Invalid date range
+period.range_too_large: Date range cannot exceed {{.max_days}} days
+period.invalid_time_zone: "Unknown time zone \"{{.time_zone}}\""
+period.invalid_granularity: Unsupported time granularity
+rate_limit.exceeded: Too many requests, please try again later
+rpc.no_responders: The service is temporarily unavailable, please try again later
+app.upgrade_required: This version is no longer supported, please update to {{.minimum}} or later
+captcha.failed: Human verification failed, please try again
+captcha.unavailable: Human verification is temporarily unavailable, please try again later
+sms.rejected: Text messages cannot be sent to this phone number, please check it
+sms.limited: Too many text messages to this phone number, please try again later
+ai.busy: The conversation is in progress, please try again later
+ai.awaiting_approval: The conversation is waiting for approval
+ai.finished: The answer has already finished
+ai.not_pending: No such pending action
+command.secret_mismatch: The two entries do not match
+apitoken.not_found: Token not found
+apitoken.ticket_invalid: Impersonation ticket is invalid or expired
+login.invalid_credentials: Incorrect account or password
+login.invalid_code: The code is incorrect or has expired
+login.invalid_proof: The verification has expired, please request a new code
+login.invalid_identifier: Invalid format
+login.weak_password: The password must be 8 to 128 characters without leading or trailing spaces
+login.identifier_taken: Already used by another account
+login.last_method: The last way to sign in cannot be removed
+login.not_found: Account not found
+login.two_factor_enabled: Two-factor authentication is already enabled
+login.two_factor_disabled: Two-factor authentication is not enabled
+login.method_not_allowed: This sign-in method is not allowed
+oauth.invalid: Third-party sign-in failed, please try again
+oauth.denied: Third-party sign-in was canceled
+oauth.invalid_client: The application requesting access could not be identified
+oauth.invalid_redirect_uri: The redirect address does not belong to this application
+oauth.invalid_request: The authorization request is invalid
+oauth.restricted_credential: Sign in as yourself to authorize; access tokens and impersonation cannot be used
+passkey.invalid: Passkey verification failed, please try again
+passkey.not_found: Passkey not found
+authz.not_member: Not found or no access
+authz.role_not_found: Role not found
+authz.role_exists: A role with this name already exists
+authz.role_in_use: This role is still in use and cannot be deleted
+authz.exceeds_permissions: Cannot grant permissions beyond your own access
+authz.invalid: Invalid input
+notification.not_found: Notification not found
+operation.not_found: Operation not found
+operation.failed: The operation was interrupted, please try again
+privacy.erasure_pending: Account deletion has already been requested
+privacy.erasure_not_found: No pending account deletion
+privacy.export_in_progress: The previous export has not finished yet
+privacy.export_not_ready: The export has not finished yet
+privacy.export_expired: The exported file has expired, please export again
+search.reindex_superseded: The reindex was superseded by a later one
+vector.reindex_superseded: The reindex was superseded by a later one
+imports.errors_column: Errors
+sheet.unsupported_format: Only CSV and XLSX files are supported
+sheet.bad_file: The spreadsheet could not be read
+sheet.no_header: The spreadsheet has no header row
+sheet.missing_columns: "Missing required columns: {{.columns}}"
+sheet.unknown_column: "Unknown column: {{.column}}"
+document.unsupported_format: This file format is not supported
+document.encrypted: The document is password-protected and cannot be read
+document.corrupt: The document is damaged or not in the expected format
+document.too_large: The document is too large to process
+validation.required: This field is required
+validation.filled: This field must not be empty
+validation.min_length: Must be at least {{.Min}} characters
+validation.max_length: Must be at most {{.Max}} characters
+validation.minimum: Must be at least {{.Min}}
+validation.exclusive_minimum: Must be greater than {{.Min}}
+validation.maximum: Must be at most {{.Max}}
+validation.exclusive_maximum: Must be less than {{.Max}}
+validation.multiple_of: Must be a multiple of {{.Value}}
+validation.min_items: Select at least {{.Min}} items
+validation.max_items: Select at most {{.Max}} items
+validation.unique: Items must be unique
+validation.integer: Must be an integer
+validation.number: Must be a number
+validation.boolean: Must be true, false, 1 or 0
+validation.one_of: Not an allowed value
+validation.email: Must be a valid email address
+validation.url: Must be a valid URL
+validation.date_time: Must be a valid date and time
+validation.date: Must be a valid date
+validation.time: Must be a valid time
+validation.format: Invalid format
+validation.pattern: Invalid format
+validation.pattern_description: Must be {{.Description}}
+validation.type: Wrong type
+validation.unexpected: Unknown field
+validation.failed: Validation failed
+queue.failed_job_not_found: Failed job not found
+queue.topic_not_found: "Topic not found: no worker has registered a handler for it"
+queue.no_admin: The queue admin is not configured, topics cannot be paused or resumed
+schedule.not_found: Scheduled task not found
+apitoken.invalid: Your session has expired, please sign in again
+database.busy: The service is busy, please try again later
+database.unavailable: The service is temporarily unavailable, please try again later
+doctor.failed: The service is temporarily unavailable, please try again later
+ai.bad_request: There is no message to answer
+ai.attachment_not_found: The conversation has no such attachment
+ai.no_worker: The assistant is temporarily unavailable, please try again later
+ai.shutting_down: The service is restarting, please try again later
+filesystem.invalid: The uploaded file is incomplete
+filesystem.too_large: The file is too large
+filesystem.not_uploaded: The file has not finished uploading
+filesystem.direct_upload_unsupported: Direct upload is not supported
+filesystem.not_accepted: This kind of file is not accepted
+filesystem.not_found: The file does not exist or has expired
+push.invalid_device: Invalid device
+settings.invalid: Invalid settings
+savedview.not_found: Saved view not found
+savedview.forbidden: You do not have permission to manage this view
+savedview.name_taken: "A view named “{{.name}}” already exists"
+savedview.invalid_name: "View name must not be empty and may be at most {{.max}} characters"
+savedview.invalid_scope: Invalid view scope
+savedview.limit_exceeded: "View limit reached (at most {{.limit}})"
+savedview.scope.shared: Shared
+savedview.scope.personal: Personal
+webhook.endpoint_not_found: Webhook endpoint not found
+webhook.delivery_not_found: Delivery not found
+webhook.invalid_url: The webhook URL must be an absolute http or https URL
+webhook.invalid_events: Subscribe to at least one event with a valid name
+webhook.invalid_signature: Invalid webhook signature
+queue.topic.schedules.run.label: Run scheduled task
+queue.topic.schedules.run.description: Runs a scheduled task triggered manually from the admin panel
+queue.topic.webhook.deliver.label: Webhook delivery
+queue.topic.webhook.deliver.description: Delivers event notifications to subscribed webhook endpoints
+queue.topic.push.deliver.label: Push notification
+queue.topic.push.deliver.description: Sends push notifications to registered mobile devices
+ops.query_rejected: "Query rejected: {{.reason}}"
+ops.query_failed: "Query failed: {{.reason}}"
+feature.not_found: Feature flag not found
+feature.tenant_required: Tenant ID is required when scope is tenant
+feature.scope.everyone: Everyone
+feature.scope.tenant: Tenant
+feature.mode.on: Enabled
+feature.mode.off: Disabled
+feature.mode.force_on: Force enabled
+feature.mode.force_off: Force disabled
+feature.mode.percent: Percentage rollout
+activity.actor.system: System
+login.event.signed_in: Signed in
+login.event.sign_in_failed: Sign-in failed
+login.event.signed_out: Signed out
+login.event.password_reset: Password reset
+login.event.two_factor_enabled: Two-factor enabled
+login.event.two_factor_disabled: Two-factor disabled
+login.method.password: Password
+login.method.email: Email code
+login.method.phone: SMS code
+login.method.totp: Authenticator
+login.method.recovery: Recovery code
+login.method.passkey: Passkey
+login.method.idp_mfa: IdP MFA
+login.reason.invalid_identifier: Invalid identifier
+login.reason.unknown_identifier: Account not found
+login.reason.wrong_password: Wrong password
+login.reason.rate_limited: Too many attempts
+login.reason.method_not_allowed: Sign-in method not allowed
+login.reason.invalid_code: Invalid or expired code
+login.reason.invalid_proof: Verification expired or attempts exceeded
+login.reason.account_rejected: Account rejected

@@ -1,0 +1,25 @@
+import {
+  createObserveBridge,
+  type ObservableApp,
+  type ObserveReport,
+  type ObserveSink,
+} from "@tenon/start/observe"
+
+export type { ObservableApp, ObserveSink }
+
+const bridge = createObserveBridge()
+
+/** 启用浏览器端观测并绑定已创建的应用实例。 */
+export function enableObserve(next: ObserveSink): void {
+  bridge.enable(next)
+}
+
+/** 上报路由错误组件接住的页面错误；未启用观测时为空操作。 */
+export function reportRouteError(error: unknown, report: ObserveReport): void {
+  bridge.reportError(error, report)
+}
+
+/** 绑定路由页面名[[if .HasLogin]]与登录身份[[end]]同步；仅在浏览器端生效。 */
+export function bindObserve(app: ObservableApp): void {
+  bridge.bind(app)
+}

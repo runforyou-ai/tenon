@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/runforyou-ai/tenon/main/cmd/tenon/schema.json",
+  "title": "tenon.json",
+  "description": "Tenon 项目的开发工具配置（go tool tenon）。所有字段都可以省略，省略时用约定的默认值。前端不在这里配置：apps 中每个带 vite.config 的目录是一个前端。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "main": { "type": "string", "description": "应用入口的包，默认是 cmd 下唯一一个有 main.go 的目录，例如 ./cmd/blog。" },
+    "serve": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "开发时运行应用的参数，默认 [\"serve\", \"--config\", \"config/app.yaml,config/local.yaml\"]（local.yaml 不存在时去掉它）。"
+    },
+    "url": { "type": "string", "description": "应用的地址，dev 打印它，前端的开发服务器经它调用接口。默认按应用配置中的 http.addr 推出（端口相同，主机是 localhost），没有 http.addr 时是 http://localhost:8080；只在应用不在本机这个端口上时才需要写。" },
+    "apis": {
+      "type": "object",
+      "description": "按 BasePath 覆盖 API 客户端的约定，例如 {\"/api/v1\": {\"name\": \"public\", \"go\": \"../api\"}}。有 packages/client/package.json 时，每个 API 的 TypeScript 客户端生成到 packages/client/src/<名称>；没有写的 API 按约定生成。",
+      "propertyNames": { "pattern": "^/" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "TypeScript 客户端的目录名，默认是 BasePath 中从后往前第一个不是 api、也不是路径参数的段，例如 /api/admin 和 /admin/api 都是 admin。" },
+          "go": { "type": "string", "description": "Go 客户端的目录，例如 ../api，设置后才生成。" }
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "应用支持的语言列表（BCP-47 标签），第一项是源语言，默认 [\"zh-CN\"]。只有一种语言时为单语言项目（前端直写文字，不检查写死汉字）；配置两种及以上时启用多语言模式（前端使用 locales/<前端>.<语言>.yaml 和 useT，并自动开启写死文字检查和附加语言错误码检查）。"
+    },
+    "agents": {
+      "type": "object",
+      "description": "tenon agents 为哪些 AI 编程助手安装技能、写 MCP 配置。tenon/docs 中的框架文档不论选择都会更新。",
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": { "enum": ["claude", "codex", "cursor", "antigravity", "copilot"] },
+          "uniqueItems": true,
+          "description": "AI 编程助手：claude 写 .mcp.json 和 .claude/skills，codex 写 .codex/config.toml 和 .agents/skills，cursor 写 .cursor/mcp.json（技能读 .claude/skills 或 .agents/skills），antigravity（取代 Gemini CLI）写 .agents/mcp_config.json 和 .agents/skills，copilot 写 .vscode/mcp.json 和 .github/skills。省略时是除 copilot 以外的四个，空数组时一个都不写。"
+        },
+        "skip": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^tenon-" },
+          "uniqueItems": true,
+          "description": "不安装的框架技能，例如 [\"tenon-electron\"]。要改写某个框架技能时，复制一份换个名字，再跳过原来的。"
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "description": "tenon check 的配置：跳过哪些检查项、豁免哪些路径。",
+      "additionalProperties": false,
+      "properties": {
+        "skip": {
+          "type": "array",
+          "items": { "enum": ["text", "clock", "errors", "colors", "deps", "wiring"] },
+          "uniqueItems": true,
+          "description": "默认跳过的检查项，例如 [\"text\"]。通过 tenon check --only 显式指定时仍会运行。"
+        },
+        "exempt": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true,
+          "description": "豁免静态检查的文件或目录路径（相对于项目根目录，正斜杠），例如 [\"migrations/legacy\"]。"
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "description": "与应用一起运行的其他工具：开发时运行 watch，停止后运行一次 build。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["watch"],
+        "properties": {
+          "watch": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "build": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

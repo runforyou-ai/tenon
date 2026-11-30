@@ -1,0 +1,42 @@
+# [[.Name]]
+
+这是一个 [Tenon](https://github.com/runforyou-ai/tenon) 应用：Go 后端加 TanStack Start 前端，编译成单二进制文件。`<!-- tenon:begin -->` 到 `<!-- tenon:end -->` 之间由 `bun run agents` 自动同步，其余归项目维护。
+
+## 开发环境
+
+- Go，版本以 [go.mod](go.mod) 为准；
+- [Bun](https://bun.sh)，安装前端依赖、运行前端开发服务器；
+- Docker，仅用于开发和测试期：全机共享常驻依赖容器，各 `git worktree` 通过 `.env` 和 `config/local.yaml` 隔离（见下文“开发与部署约定”）。
+
+## 常用命令
+
+```bash
+bun run dev                       # 在当前 worktree 运行应用和前端开发服务器，改代码后自动重编；http://localhost:8080
+bun run generate                  # 接口或界面文字变了以后重新生成客户端（dev 自动运行）
+bun run build                     # 构建可执行文件 bin/[[.Slug]]，前端打包在其中
+bun run typecheck                 # 前端类型检查
+bun run check                     # 静态检查项目约定
+go test ./internal/<模块>/ -run TestXxx   # 只运行一部分 Go 测试
+bun run agents                    # 升级框架后同步文档、约定、技能和 MCP 配置
+go run ./cmd/[[.Slug]] routes     # 全部路由（openapi、--help 同理）
+go tool tenon deploy              # 构建 Linux 二进制并通过 systemd 零停机部署
+```
+
+加前端用 `go tool tenon add frontend <名称>`（另有一套账号时加 `--api`），加桌面端用 `go tool tenon add client <名称>`，加部署配置用 `go tool tenon add deploy`，见 `installation/tooling.md`。
+
+## 目录
+
+```
+cmd/[[.Slug]]/main.go    入口：配置、装配依赖、登记命令和路由
+internal/<模块>/         业务代码，一个业务动作一个文件
+[[- if .MultiLanguage]]
+locales/                 翻译文件：前端界面文字、服务端多语言提示
+[[- end]]
+config/app.yaml          开发覆盖配置；本机覆盖写在 config/local.yaml（不提交）
+apps/<前端>/             TanStack Start 前端，挂载路径在 package.json 的 tenon 字段
+packages/client/         bun run generate 生成的客户端，不手改
+tenon/                   框架同步的文档（tenon/docs）和前端包（tenon/js），不手改
+```
+
+<!-- tenon:begin -->
+<!-- tenon:end -->

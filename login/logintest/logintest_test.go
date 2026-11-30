@@ -1,0 +1,88 @@
+package logintest_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/runforyou-ai/tenon/database/dbtest"
+	"github.com/runforyou-ai/tenon/identity"
+	"github.com/runforyou-ai/tenon/login"
+	"github.com/runforyou-ai/tenon/login/logintest"
+)
+
+func TestOutbox(t *testing.T) {
+	ctx := context.Background()
+	o := logintest.NewOutbox()
+	email := login.Email("alice@example.com")
+	for _, code := range []string{"111111", "222222"} {
+		if err := o.Send(ctx, login.Code{To: email, Code: code}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := o.Send(ctx, login.Code{To: login.Email("bob@example.com"), Code: "333333"}); err != nil {
+		t.Fatal(err)
+	}
+	// 按规范化后的标识查找。
+	if c, ok := o.Last(login.Email(" Alice@Example.com ")); !ok || c.Code != "222222" {
+		t.Fatalf("last=%+v ok=%v", c, ok)
+	}
+	if _, ok := o.Last(login.Phone("+8613800138000")); ok {
+		t.Fatal("found a code that was never sent")
+	}
+
+	failed := errors.New("smtp down")
+	o.FailWith(failed)
+	if err := o.Send(ctx, login.Code{To: email}); !errors.Is(err, failed) || len(o.Sent()) != 3 {
+		t.Fatalf("err=%v sent=%d", err, len(o.Sent()))
+	}
+	o.Reset()
+	if err := o.Send(ctx, login.Code{To: email}); err != nil || len(o.Sent()) != 1 {
+		t.Fatalf("after reset: err=%v sent=%d", err, len(o.Sent()))
+	}
+}
+
+// 用 Outbox 和 TOTP 走一遍验证码登录和二次验证。
+func TestWithRealm(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		outbox := logintest.NewOutbox()
+		db := dbtest.Open(t, login.Migrations())
+		users := logintest.Realm(t, db, login.Options{Type: "user", Send: outbox.Send})
+		alice := identity.Ref{Type: "user", ID: "alice"}
+		email := login.Email("alice@example.com")
+		if err := users.Attach(ctx, db, alice, email, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := users.SetPassword(ctx, db, alice, "secret-pass"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := users.Password(ctx, email, "secret-pass"); err != nil || out.Subject.Ref() != alice {
+			t.Fatalf("password: %+v %v", out, err)
+		}
+
+		requestID, err := users.SendCode(ctx, login.SignIn, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _ := outbox.Last(email)
+		if out, err := users.VerifyCode(ctx, requestID, c.Code); err != nil || out.Subject.Ref() != alice {
+			t.Fatalf("sign in: %+v %v", out, err)
+		}
+
+		setup, err := users.SetupTOTP(ctx, db, alice, "alice@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := users.ConfirmTOTP(ctx, db, alice, logintest.TOTP(setup.Secret)); err != nil {
+			t.Fatal(err)
+		}
+		// 同一个 30 秒内的验证码已经用过，时间前进后得到新的。
+		time.Sleep(30 * time.Second)
+		if _, err := users.CheckTwoFactor(ctx, alice, logintest.TOTP(setup.Secret)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

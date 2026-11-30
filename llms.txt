@@ -1,0 +1,111 @@
+# Tenon
+
+> Tenon is a Go framework for building backend services. Business logic is written as actions; HTTP APIs, web pages (React, Mantine and TanStack Start), queue workers, scheduled jobs, CLI commands, MCP tools and RPC are entry points that call them. The application, front end included, compiles to a single binary.
+
+The documentation is written in Chinese and organized by topic. Each link below is the Markdown source of one page on the main branch; read only the pages a task needs.
+
+In a Tenon project, the documentation that matches the framework version in go.mod is in the Go module cache: `go list -m -f '{{.Dir}}' github.com/runforyou-ai/tenon` prints the directory, and the pages are in its docs directory.
+
+Tenon 是用 Go 构建后端服务的框架。业务逻辑写成[业务动作](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/actions.md)，HTTP 接口、网页、队列、定时任务、命令行、MCP 工具和 RPC 都是调用它的入口。框架直接使用社区组件：chi、Huma、slog、Bun、goose、Cobra，前端是 React、Mantine 和 TanStack Start。
+
+文档按主题排列，每页一行。初学者的顺序：[安装](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/installing.md) → [入门教程](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/01-project.md) → [目录结构](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/structure.md)、[业务动作](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/actions.md)、[依赖装配](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/dependencies.md) → 用到哪一部分读哪一页。
+
+## 入门
+
+- [安装与生成项目](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/installing.md)：`tenon init`、项目里有什么、构建、CI
+- 入门教程，做一个博客：[1 创建项目](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/01-project.md)、[2 基础设施](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/02-infrastructure.md)、[3 数据库](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/03-database.md)、[4 文章接口](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/04-api.md)、[5 页面](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/05-pages.md)、[6 登录](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/06-login.md)、[7 草稿](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/07-drafts.md)、[8 后台](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/tutorial/08-admin.md)
+- [开发工具](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/tooling.md)：`tenon dev`、`generate`、`build`、`add`、`deploy`
+- [AI 编程助手](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/ai-assistants.md)：AGENTS.md、技能、`tenon/docs`、`tenon mcp`
+
+## 项目结构
+
+- [目录结构](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/structure.md)：目录、命名、框架包一览
+- [业务动作](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/actions.md)：一个用例一个类型，各入口调用它
+- [依赖装配](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/dependencies.md)：在入口创建依赖，传给业务代码
+- [生命周期](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/concepts/lifecycle.md)：启动、请求的处理、平滑停止、健康检查
+
+## 基础
+
+- [配置](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/configuration.md)、[错误处理](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/errors.md)、[本地化](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/localization.md)、[命令行](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/commands.md)
+- [日志](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/logging.md)：请求 ID、处理链、脱敏、测试日志
+- [可观测性](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/general/telemetry.md)：指标、链路、错误追踪
+- [数据库](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/database/database.md)：连接、模型、查询、事务、软删除、只读副本
+- [迁移](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/database/migrations.md)
+- [测试](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/testing/testing.md)：`dbtest`、业务动作、HTTP 接口、命令、控制时间
+
+## HTTP 接口
+
+- [路由](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/routing.md)：注册接口、访问策略
+- [请求与校验](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/requests.md)：输入类型、校验规则、校验错误
+- [响应](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/responses.md)：JSON、分页、文件
+- [中间件](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/middleware.md)：默认中间件、超时、限流、跨域、Basic 认证、App 版本、压缩
+- [接口文档](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/openapi.md)：OpenAPI
+- [客户端](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/clients.md)：生成 TypeScript、Go 和其他语言的客户端
+- [服务端推送](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/sse.md)：SSE 事件流
+- [客户端协议](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/http/protocol.md)：任何语言的客户端遵守的线路约定
+
+## RPC
+
+- [RPC 端点](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/rpc/endpoints.md)、[RPC 协议](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/rpc/protocol.md)：其他服务经由 NATS 调用业务动作
+
+## 后台任务
+
+- [队列](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/background/queue.md)：发布与处理任务、失败重试、失败任务、运维接口
+- [定时任务](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/background/scheduling.md)
+
+## 基础设施
+
+- [缓存](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/cache.md)、[原子锁](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/locks.md)、[限流](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/rate-limiting.md)
+- [NATS](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/nats.md)、[广播](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/broadcasting.md)、[实时频道](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/realtime.md)：WebSocket
+- [文件存储与上传](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/filesystem.md)：本地磁盘、S3、上传接口、客户端直传、缩略图
+- [邮件](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/mail.md)、[短信](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/sms.md)、[生成 PDF](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/pdf.md)
+- [出站请求](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/libraries/outbound.md)：调用外部服务，防 SSRF
+
+## 功能
+
+- [通知](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/notifications.md)、[移动推送](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/push.md)、[Webhook](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/webhooks.md)
+- [设置](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/settings.md)、[功能开关](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/flags.md)、[已保存视图](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/saved-views.md)、[操作日志](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/activity.md)
+- [后台操作](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/operations.md)：带进度的耗时操作
+- [导入与导出](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/import-export.md)：Excel、CSV，大文件在后台导入导出
+- [全文搜索](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/search.md)
+- [注销账号与导出个人数据](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/features/privacy.md)
+
+## 认证与授权
+
+- [认证](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/authentication.md)：令牌校验、保护路由、多套账号、代为登录
+- [登录与注册](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/login.md)：密码、验证码、找回密码、二次验证、Passkey、人机验证
+- [API 令牌](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/api-tokens.md)：会话 cookie、个人访问令牌、撤销
+- [授权](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/authorization.md)：角色、权限、资源所有权
+- [哈希、加密与签名链接](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/encryption.md)
+- [第三方登录](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/social-login.md)：网页、App、Sign in with Apple
+- [企业单点登录](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/enterprise-sso.md)
+- [OAuth 授权服务器](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/oauth-server.md)：第三方应用和自己的原生客户端登录
+- [多租户](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/security/tenancy.md)：租户隔离、运营后台与租户后台
+
+## 前端
+
+- [前端规范](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/conventions.md)：技术栈、目录、`@tenon/ui` 的分层、颜色
+- [搭建前端应用](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/app.md)：装配、主题、登录、权限、错误页
+- [布局与导航](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/layout.md)：侧栏菜单、多标签、租户
+- [列表与表单](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/lists-forms.md)、[在 React 中调用接口](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/client-react.md)
+- [界面文字](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/i18n.md)：翻译文件、当前语言、组件的文字、检查写死的文字
+- [资源与设置页面](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/resources.md)：在 Go 中声明增删改查页面
+- [后台功能的前端](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/features.md)：通知、后台操作、导入导出、队列面板、AI 对话
+- [官网与文档站](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/site.md)、[托管前端与服务端渲染](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/hosting.md)
+- [前端观测](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/frontend/observability.md)
+
+## 客户端
+
+- [客户端](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/clients/overview.md)：种类、目录、命令
+- [原生客户端](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/clients/native.md)、[网页宿主的约定](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/clients/host.md)
+- [Electron 桌面端](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/clients/electron.md)：桌面能力、打包、签名、自动更新
+
+## AI
+
+- [AI 对话](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/ai/chat.md)：模型、对话接口、审批、多实例、媒体与决策
+- [MCP 服务](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/ai/mcp.md)：把业务动作提供给 AI 客户端
+- [文档转换与切分](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/ai/documents.md)、[向量检索](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/ai/vector.md)
+
+## 部署与运维
+
+- [部署](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/deployment.md)、[自检](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/doctor.md)、[运维](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/operations.md)、[交给客户自托管](https://raw.githubusercontent.com/runforyou-ai/tenon/main/docs/installation/self-hosting.md)

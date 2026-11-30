@@ -1,0 +1,467 @@
+package realtime_test
+
+import (
+	"context"
+	"crypto/rand"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/runforyou-ai/tenon/broadcast"
+	"github.com/runforyou-ai/tenon/broadcast/broadcasttest"
+	"github.com/runforyou-ai/tenon/broadcast/natsbroadcast"
+	"github.com/runforyou-ai/tenon/identity"
+	"github.com/runforyou-ai/tenon/internal/natstest"
+	"github.com/runforyou-ai/tenon/realtime"
+	"github.com/runforyou-ai/tenon/realtime/natspresence"
+	"github.com/runforyou-ai/tenon/realtime/realtimetest"
+)
+
+// editors 是测试用的 presence 规则：拒绝 carol，其他人以自己的名字加入。
+func editors(_ context.Context, sub identity.Subject, p realtime.Params) (any, bool, error) {
+	if sub.ID == "carol" {
+		return nil, false, nil
+	}
+	return map[string]string{"name": "user " + sub.ID, "article": p["article"]}, true, nil
+}
+
+func TestPresenceChannel(t *testing.T) {
+	t.Parallel()
+	store := &tokens{}
+	// 不保留在线记录，离开事件立即发出；宽限期见 TestPresenceGrace。
+	n := start(t, broadcasttest.NewBackend(), realtime.Options{Validate: store.validate, Presence: realtimetest.NewPresence(), PresenceGrace: -1}, nil)
+	n.rt.Channel("editing:{article}", realtime.Presence(editors))
+	n.rt.Channel("articles", realtime.Public())
+	ctx := context.Background()
+
+	alice := mustConnect(t, n.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	if kind, m := alice.membership(); kind != "join" || m.User != "user:alice" || string(m.ChanInfo) != `{"article":"7","name":"user alice"}` {
+		t.Fatalf("own join = %s %+v", kind, m)
+	}
+
+	// 事件按主体发出：同一个主体的第二个连接加入时没有事件，另一个主体加入时有。
+	tab := mustConnect(t, n.url, "alice", nil)
+	tab.mustSubscribe("editing:7")
+	bob := mustConnect(t, n.url, "bob", nil)
+	bob.mustSubscribe("editing:7")
+	if kind, m := alice.membership(); kind != "join" || m.User != "user:bob" {
+		t.Fatalf("join = %s %+v, want bob", kind, m)
+	}
+	tab.noMembership(0) // 第二个连接没有收到自己的 join
+
+	if users, err := bob.presence("editing:7"); err != nil || len(users) != 2 || users["user:alice"] != 2 || users["user:bob"] != 1 {
+		t.Fatalf("presence = %v, %+v", users, err)
+	}
+	members, err := n.rt.Members(ctx, "editing:7")
+	if err != nil || len(members) != 2 {
+		t.Fatalf("members = %+v, %v", members, err)
+	}
+	if m := members[0]; m.Subject.ID != "alice" || m.Connections != 2 || string(m.Info) != `{"article":"7","name":"user alice"}` {
+		t.Fatalf("first member = %+v", m)
+	}
+	if m := members[1]; m.Subject.ID != "bob" || m.Connections != 1 {
+		t.Fatalf("second member = %+v", m)
+	}
+	if members, err := n.rt.Members(ctx, "editing:8"); err != nil || len(members) != 0 {
+		t.Fatalf("members of another channel = %+v, %v", members, err)
+	}
+
+	// 一个标签页关闭时主体仍然在线，没有事件；最后一个连接断开后发出 leave。
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:bob" {
+		t.Fatalf("bob's own join = %s %+v", kind, m)
+	}
+	tab.close()
+	bob.noMembership(150 * time.Millisecond)
+	if members, err := n.rt.Members(ctx, "editing:7"); err != nil || len(members) != 2 || members[0].Connections != 1 {
+		t.Fatalf("members after closing one tab = %+v, %v", members, err)
+	}
+	alice.close()
+	if kind, m := bob.membership(); kind != "leave" || m.User != "user:alice" {
+		t.Fatalf("leave = %s %+v", kind, m)
+	}
+	if members, err := n.rt.Members(ctx, "editing:7"); err != nil || len(members) != 1 || members[0].Subject.ID != "bob" {
+		t.Fatalf("members after alice left = %+v, %v", members, err)
+	}
+
+	// 加入了的连接才能读取成员；规则拒绝的主体和匿名连接被拒绝加入；其他频道没有成员列表。
+	carol := mustConnect(t, n.url, "carol", nil)
+	if _, err := carol.presence("editing:7"); err == nil || err.Code != 103 {
+		t.Fatalf("presence without subscribing: %+v", err)
+	}
+	if reply := carol.subscribe("editing:7"); reply.Error == nil || reply.Error.Code != 103 {
+		t.Fatalf("denied subject subscribed: %+v", reply.Error)
+	}
+	if reply := mustConnect(t, n.url, "", nil).subscribe("editing:7"); reply.Error == nil || reply.Error.Code != 103 {
+		t.Fatalf("anonymous subscribed: %+v", reply.Error)
+	}
+	carol.mustSubscribe("articles")
+	if _, err := carol.presence("articles"); err == nil || err.Code != 103 {
+		t.Fatalf("presence of a public channel: %+v", err)
+	}
+}
+
+// 两个实例使用 NATS 的广播和在线成员存储：成员互相可见，重连到另一个实例时没有事件，
+// 在另一个实例上取消订阅时立即发出 leave，而且只发一次。
+// 取消订阅的控制消息在 Hub 的投递中到达，离开事件又要发布到 Hub，这里确认两者都能完成。
+func TestPresenceAcrossInstancesOnNATS(t *testing.T) {
+	t.Parallel()
+	ncA := natstest.Connect(t)
+	ncB := natstest.Connect(t)
+	name := rand.Text()
+	bucket := "test_presence_" + name
+	presenceA, err := natspresence.New(context.Background(), ncA, natspresence.Options{Bucket: bucket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	presenceB, err := natspresence.New(context.Background(), ncB, natspresence.Options{Bucket: bucket})
+	if err != nil {
+		_ = presenceA.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = presenceA.Close()
+		_ = presenceB.Close()
+		if js, err := jetstream.New(ncA); err == nil {
+			_ = js.DeleteKeyValue(context.Background(), bucket)
+		}
+	})
+	prefix := "test.realtime." + strings.ToLower(name)
+	store := &tokens{}
+	optsA := realtime.Options{Validate: store.validate, Presence: presenceA, PresenceGrace: 300 * time.Millisecond}
+	optsB := realtime.Options{Validate: store.validate, Presence: presenceB, PresenceGrace: 300 * time.Millisecond}
+	a := start(t, natsbroadcast.New(natstest.Connect(t), prefix), optsA, nil)
+	b := start(t, natsbroadcast.New(natstest.Connect(t), prefix), optsB, nil)
+	broadcasttest.Ready(t, a.hub, b.hub)
+	for _, n := range []*node{a, b} {
+		n.rt.Channel("editing:{article}", realtime.Presence(editors))
+	}
+
+	alice, bob := mustConnect(t, a.url, "alice", nil), mustConnect(t, b.url, "bob", nil)
+	alice.mustSubscribe("editing:7")
+	alice.membership() // 自己的 join
+	// 等 b 读到 alice 的 join 之后 bob 再订阅，否则这条稍早的 join 可能在 bob 订阅之后才到达 b。
+	broadcasttest.Ready(t, a.hub, b.hub)
+	bob.mustSubscribe("editing:7")
+	if kind, m := alice.membership(); kind != "join" || m.User != "user:bob" {
+		t.Fatalf("join from the other instance = %s %+v", kind, m)
+	}
+	if users, err := alice.presence("editing:7"); err != nil || len(users) != 2 {
+		// 两个实例各自维护 KV 本地镜像，给另一实例同步留出极短传播窗口。
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			users, err = alice.presence("editing:7")
+			if err == nil && len(users) == 2 {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err != nil || len(users) != 2 {
+			t.Fatalf("presence = %v, %+v", users, err)
+		}
+	}
+	if members, err := a.rt.Members(context.Background(), "editing:7"); err != nil || len(members) != 2 {
+		t.Fatalf("members = %+v, %v", members, err)
+	}
+
+	// alice 换到另一个实例：先在 b 上订阅，再关闭 a 上的连接。bob 看不到加入（a 上还有她的记录），
+	// 也看不到离开（a 的宽限期满时 b 上有她的记录），alice 也收不到自己的 join。
+	// 先建新连接再关旧连接，结果与重连的快慢无关；如果先断开再重连，重连慢于宽限期时离开事件是正确的。
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:bob" {
+		t.Fatalf("bob's own join = %s %+v", kind, m)
+	}
+	old := alice
+	alice = mustConnect(t, b.url, "alice", nil)
+	alice.mustSubscribe("editing:7") // 回复订阅之前在线记录已经写入
+	// 等 a 的 KV 镜像看到 b 上 alice 的新连接再关闭旧连接，避免本地镜像同步竞态。
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m, err := a.rt.Members(context.Background(), "editing:7")
+		if err == nil && len(m) == 2 && m[0].Connections == 2 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	old.close()
+	bob.noMembership(600 * time.Millisecond)
+
+	if err := a.rt.Unsubscribe(identity.Ref{Type: "user", ID: "bob"}, "editing:7"); err != nil {
+		t.Fatal(err)
+	}
+	if ch := bob.unsubscribed(); ch != "editing:7" {
+		t.Fatalf("unsubscribed from %q", ch)
+	}
+	if kind, m := alice.membership(); kind != "leave" || m.User != "user:bob" {
+		t.Fatalf("leave from the other instance = %s %+v", kind, m)
+	}
+	// 连接所在的实例宽限期满时，leave 只发一次。
+	alice.noMembership(700 * time.Millisecond)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		members, err := b.rt.Members(context.Background(), "editing:7")
+		if err == nil && len(members) == 1 && members[0].Subject.ID == "alice" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	members, err := b.rt.Members(context.Background(), "editing:7")
+	t.Fatalf("members after unsubscribe = %+v, %v", members, err)
+}
+
+// 连接离开后在线记录保留一个宽限期：期间主体重新加入时没有事件，期满仍然没有连接才发出 leave。
+func TestPresenceGrace(t *testing.T) {
+	t.Parallel()
+	const grace = 300 * time.Millisecond
+	store := &tokens{}
+	n := start(t, broadcasttest.NewBackend(), realtime.Options{Validate: store.validate, Presence: realtimetest.NewPresence(), PresenceGrace: grace}, nil)
+	n.rt.Channel("editing:{article}", realtime.Presence(editors))
+	ctx := context.Background()
+	members := func() []realtime.Member {
+		t.Helper()
+		m, err := n.rt.Members(ctx, "editing:7")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	bob := mustConnect(t, n.url, "bob", nil)
+	bob.mustSubscribe("editing:7")
+	bob.membership() // 自己的 join
+	alice := mustConnect(t, n.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:alice" {
+		t.Fatalf("join = %s %+v", kind, m)
+	}
+
+	// 断开后在宽限期内用新的连接重新加入：没有 leave，也没有 join，期间一直在成员列表中。
+	alice.close()
+	time.Sleep(grace / 3)
+	if m := members(); len(m) != 2 {
+		t.Fatalf("members during the grace period = %+v", m)
+	}
+	alice = mustConnect(t, n.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	bob.noMembership(2 * grace)
+	if m := members(); len(m) != 2 || m[0].Subject.ID != "alice" || m[0].Connections != 1 {
+		t.Fatalf("members after rejoining = %+v", m)
+	}
+
+	// 同一个连接取消订阅后在宽限期内重新订阅：同样没有事件，在线记录也没有被删除。
+	alice.unsubscribe("editing:7")
+	alice.mustSubscribe("editing:7")
+	bob.noMembership(2 * grace)
+	if m := members(); len(m) != 2 {
+		t.Fatalf("members after resubscribing = %+v", m)
+	}
+
+	// 离开后没有回来：宽限期内没有事件，期满后发出 leave，并从成员列表中消失。
+	left := time.Now()
+	alice.close()
+	bob.noMembership(grace / 2)
+	if kind, m := bob.membership(); kind != "leave" || m.User != "user:alice" {
+		t.Fatalf("leave = %s %+v", kind, m)
+	}
+	if waited := time.Since(left); waited < grace {
+		t.Fatalf("leave arrived after %v, before the grace period of %v", waited, grace)
+	}
+	if m := members(); len(m) != 1 || m[0].Subject.ID != "bob" {
+		t.Fatalf("members after the grace period = %+v", m)
+	}
+
+	// 宽限期满之后再加入，是一次新的 join。
+	alice = mustConnect(t, n.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:alice" {
+		t.Fatalf("join after the grace period = %s %+v", kind, m)
+	}
+}
+
+// 实例停止时不发离开事件：它上面的成员会重连到其他实例，在线记录保留到自行过期。
+func TestShutdownDoesNotAnnounceLeaves(t *testing.T) {
+	t.Parallel()
+	b := &bus{}
+	presence := realtimetest.NewPresence()
+	store := &tokens{}
+	opts := realtime.Options{Validate: store.validate, Presence: presence, PresenceGrace: 100 * time.Millisecond}
+	stopping := start(t, b.backend(), opts, nil)
+	other := start(t, b.backend(), opts, nil)
+	for _, n := range []*node{stopping, other} {
+		n.rt.Channel("editing:{article}", realtime.Presence(editors))
+	}
+	bob := mustConnect(t, other.url, "bob", nil)
+	bob.mustSubscribe("editing:7")
+	bob.membership() // 自己的 join
+	alice := mustConnect(t, stopping.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:alice" {
+		t.Fatalf("join = %s %+v", kind, m)
+	}
+
+	if err := stopping.rt.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if code := alice.closed(); code != 3001 {
+		t.Fatalf("closed with %d", code)
+	}
+	bob.noMembership(400 * time.Millisecond)
+	if m, err := other.rt.Members(context.Background(), "editing:7"); err != nil || len(m) != 2 {
+		t.Fatalf("members after the other instance stopped = %+v, %v", m, err)
+	}
+	// 重连到另一个实例，仍然没有事件。
+	alice = mustConnect(t, other.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	bob.noMembership(300 * time.Millisecond)
+}
+
+// Unsubscribe 把主体移出频道：离开事件立即发出，不等宽限期，之后也不重复。
+func TestUnsubscribeAnnouncesLeaveImmediately(t *testing.T) {
+	t.Parallel()
+	const grace = 1500 * time.Millisecond
+	store := &tokens{}
+	n := start(t, broadcasttest.NewBackend(), realtime.Options{Validate: store.validate, Presence: realtimetest.NewPresence(), PresenceGrace: grace}, nil)
+	n.rt.Channel("editing:{article}", realtime.Presence(editors))
+	bob := mustConnect(t, n.url, "bob", nil)
+	bob.mustSubscribe("editing:7")
+	bob.membership() // 自己的 join
+	// alice 有两个连接，都被移出。
+	alice, tab := mustConnect(t, n.url, "alice", nil), mustConnect(t, n.url, "alice", nil)
+	alice.mustSubscribe("editing:7")
+	tab.mustSubscribe("editing:7")
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:alice" {
+		t.Fatalf("join = %s %+v", kind, m)
+	}
+
+	removed := time.Now()
+	if err := n.rt.Unsubscribe(identity.Ref{Type: "user", ID: "alice"}, "editing:7"); err != nil {
+		t.Fatal(err)
+	}
+	if kind, m := bob.membership(); kind != "leave" || m.User != "user:alice" || string(m.ChanInfo) != `{"article":"7","name":"user alice"}` {
+		t.Fatalf("leave = %s %+v", kind, m)
+	}
+	if waited := time.Since(removed); waited > grace/2 {
+		t.Fatalf("leave arrived after %v, the grace period is %v", waited, grace)
+	}
+	if m, err := n.rt.Members(context.Background(), "editing:7"); err != nil || len(m) != 1 || m[0].Subject.ID != "bob" {
+		t.Fatalf("members right after unsubscribe = %+v, %v", m, err)
+	}
+	bob.noMembership(grace + 500*time.Millisecond) // 宽限期满时没有第二个 leave
+
+	// 没有在线记录的主体和频道：什么也不发生。
+	if err := n.rt.Unsubscribe(identity.Ref{Type: "user", ID: "nobody"}, "editing:7"); err != nil {
+		t.Fatal(err)
+	}
+	bob.noMembership(100 * time.Millisecond)
+}
+
+func TestPresenceGraceIsCapped(t *testing.T) {
+	t.Parallel()
+	hub := broadcast.New(broadcasttest.NewBackend())
+	defer hub.Close()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a grace period longer than MaxPresenceGrace did not panic")
+		}
+	}()
+	_, _ = realtime.New(hub, realtime.Options{PresenceGrace: realtime.MaxPresenceGrace + time.Second})
+}
+
+func TestPresenceChannelNeedsStore(t *testing.T) {
+	t.Parallel()
+	n := start(t, broadcasttest.NewBackend(), realtime.Options{}, nil)
+	// 没有 presence 频道时可以省略存储：没有在线成员，Unsubscribe 照常工作。
+	if m, err := n.rt.Members(context.Background(), "editing:7"); err != nil || len(m) != 0 {
+		t.Fatalf("members without a store = %+v, %v", m, err)
+	}
+	if err := n.rt.Unsubscribe(identity.Ref{Type: "user", ID: "alice"}, "editing:7"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a presence channel without Options.Presence did not panic")
+		}
+	}()
+	n.rt.Channel("editing:{article}", realtime.Presence(editors))
+}
+
+// 复查凭据后单个连接失去 presence 频道权限：仅该连接被退订，主体仍有其他连接时不发 leave，
+// 最后一个连接也失去权限时立即发出 leave。
+func TestPresenceRecheckExpelsOnlyAffectedConnection(t *testing.T) {
+	t.Parallel()
+	const grace = 1500 * time.Millisecond
+	revoked := map[string]bool{}
+	var mu sync.Mutex
+	signals := broadcast.New(broadcasttest.NewBackend())
+	defer signals.Close()
+	creds := broadcast.NewCredentials(signals)
+	n := start(t, broadcasttest.NewBackend(), realtime.Options{
+		Validate: func(_ context.Context, token string) (identity.Subject, error) {
+			mu.Lock()
+			denied := revoked[token]
+			mu.Unlock()
+			id := "bob"
+			if strings.HasPrefix(token, "alice") {
+				id = "alice"
+			}
+			perms := []string{"edit"}
+			if denied {
+				perms = nil
+			}
+			return identity.Subject{Type: "user", ID: id, Credential: token, Permissions: perms}, nil
+		},
+		Credentials:   creds,
+		Presence:      realtimetest.NewPresence(),
+		PresenceGrace: grace,
+	}, nil)
+	n.rt.Channel("editing:{article}", realtime.Presence(func(_ context.Context, sub identity.Subject, _ realtime.Params) (any, bool, error) {
+		return map[string]string{"name": sub.ID}, sub.Can("edit"), nil
+	}))
+
+	bob := mustConnect(t, n.url, "bob", nil)
+	bob.mustSubscribe("editing:7")
+	bob.membership()
+
+	a1 := mustConnect(t, n.url, "alice-1", nil)
+	a2 := mustConnect(t, n.url, "alice-2", nil)
+	a1.mustSubscribe("editing:7")
+	if kind, m := bob.membership(); kind != "join" || m.User != "user:alice" {
+		t.Fatalf("join = %s %+v", kind, m)
+	}
+	a2.mustSubscribe("editing:7")
+
+	// 仅撤销 alice-1 的权限：a1 被退订，a2 保持在线，bob 看不到 leave。
+	mu.Lock()
+	revoked["alice-1"] = true
+	mu.Unlock()
+	if err := creds.RecheckCredential(context.Background(), "alice-1"); err != nil {
+		t.Fatal(err)
+	}
+	if ch := a1.unsubscribed(); ch != "editing:7" {
+		t.Fatalf("a1 unsubscribed from %q", ch)
+	}
+	bob.noMembership(200 * time.Millisecond)
+	if m, err := n.rt.Members(context.Background(), "editing:7"); err != nil || len(m) != 2 || m[0].Connections != 1 {
+		t.Fatalf("members after first revoke = %+v, %v", m, err)
+	}
+
+	// 再撤销 alice-2 的权限：最后一个连接失去权限，立即发出 leave，不等宽限期。
+	removed := time.Now()
+	mu.Lock()
+	revoked["alice-2"] = true
+	mu.Unlock()
+	if err := creds.RecheckCredential(context.Background(), "alice-2"); err != nil {
+		t.Fatal(err)
+	}
+	if ch := a2.unsubscribed(); ch != "editing:7" {
+		t.Fatalf("a2 unsubscribed from %q", ch)
+	}
+	if kind, m := bob.membership(); kind != "leave" || m.User != "user:alice" {
+		t.Fatalf("leave = %s %+v", kind, m)
+	}
+	if waited := time.Since(removed); waited > grace/2 {
+		t.Fatalf("leave arrived after %v, grace is %v", waited, grace)
+	}
+}

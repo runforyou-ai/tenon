@@ -1,0 +1,175 @@
+auth.unauthenticated: 请先认证
+auth.forbidden: 没有访问权限
+auth.impersonation_forbidden: 代为登录状态下不能执行这个操作
+auth.confirm_required: 请先确认身份
+auth.two_factor_required: 请先完成二次验证
+auth.method_required: 请使用指定的方式重新登录
+auth.read_only: 只读模式下不能执行修改操作
+http.cross_site: 拒绝了来自其他网站的请求，请在本站页面上重试
+url.invalid_signature: 链接无效
+url.expired: 链接已过期
+pdf.unavailable: PDF 生成服务暂时不可用，请稍后再试
+feature.invalid: 开关设置不合法
+page.invalid_cursor: 分页游标无效
+period.invalid_range: 日期范围不正确
+period.range_too_large: 日期范围不能超过 {{.max_days}} 天
+period.invalid_time_zone: "不认识的时区“{{.time_zone}}”"
+period.invalid_granularity: 不支持这个时间粒度
+rate_limit.exceeded: 请求过于频繁，请稍后再试
+rpc.no_responders: 服务暂时不可用，请稍后再试
+app.upgrade_required: 当前版本过低，请升级到 {{.minimum}} 或更高版本
+captcha.failed: 人机验证未通过，请重试
+captcha.unavailable: 人机验证服务暂时不可用，请稍后再试
+sms.rejected: 无法向这个手机号发送短信，请检查号码
+sms.limited: 这个手机号接收短信过于频繁，请稍后再试
+ai.busy: 对话正在进行，请稍后再试
+ai.awaiting_approval: 对话正在等待审批，请先处理待审批的操作
+ai.finished: 回答已经结束
+ai.not_pending: 没有这个待审批的操作
+command.secret_mismatch: 两次输入的不一致
+apitoken.not_found: 令牌不存在
+apitoken.ticket_invalid: 代为登录票据无效或已过期
+login.invalid_credentials: 账号或密码不正确
+login.invalid_code: 验证码不正确或已失效
+login.invalid_proof: 验证已失效，请重新获取验证码
+login.invalid_identifier: 格式不正确
+login.weak_password: 密码需要 8 到 128 个字符，并且首尾不能有空格
+login.identifier_taken: 已被其他账号使用
+login.last_method: 不能移除最后一种登录方式
+login.not_found: 账号不存在
+login.two_factor_enabled: 已经启用了二次验证
+login.two_factor_disabled: 没有启用二次验证
+login.method_not_allowed: 不能使用这种方式登录
+oauth.invalid: 第三方登录失败，请重试
+oauth.denied: 已取消第三方登录
+oauth.invalid_client: 无法识别请求授权的应用
+oauth.invalid_redirect_uri: 授权后的跳转地址不属于这个应用
+oauth.invalid_request: 授权请求的参数不正确
+oauth.restricted_credential: 请用本人账号登录后再授权，不能使用访问令牌或代为登录
+passkey.invalid: 通行密钥验证失败，请重试
+passkey.not_found: 通行密钥不存在
+authz.not_member: 不存在或没有访问权限
+authz.role_not_found: 角色不存在
+authz.role_exists: 已有同名角色
+authz.role_in_use: 角色正在使用中，不能删除
+authz.exceeds_permissions: 不能授予超出自身权限范围的权限
+authz.invalid: 输入不合法
+notification.not_found: 通知不存在
+operation.not_found: 操作不存在
+operation.failed: 操作中断，请重新操作
+privacy.erasure_pending: 已经申请注销账号
+privacy.erasure_not_found: 没有待执行的注销申请
+privacy.export_in_progress: 上一次导出还没有完成
+privacy.export_not_ready: 导出还没有完成
+privacy.export_expired: 导出的文件已过期，请重新导出
+search.reindex_superseded: 重建已被之后发起的重建取代
+vector.reindex_superseded: 重建已被之后发起的重建取代
+imports.errors_column: 错误
+sheet.unsupported_format: 只支持 CSV 和 XLSX 文件
+sheet.bad_file: 无法读取表格文件
+sheet.no_header: 表格中没有表头
+sheet.missing_columns: 缺少必需的列：{{.columns}}
+sheet.unknown_column: 没有这一列：{{.column}}
+document.unsupported_format: 不支持这种文件格式
+document.encrypted: 文档设置了密码，无法读取
+document.corrupt: 文档已损坏或格式不正确
+document.too_large: 文档太大，超出了处理上限
+validation.required: 必填
+validation.filled: 不能为空
+validation.min_length: 至少 {{.Min}} 个字符
+validation.max_length: 最多 {{.Max}} 个字符
+validation.minimum: 不能小于 {{.Min}}
+validation.exclusive_minimum: 必须大于 {{.Min}}
+validation.maximum: 不能大于 {{.Max}}
+validation.exclusive_maximum: 必须小于 {{.Max}}
+validation.multiple_of: 必须是 {{.Value}} 的倍数
+validation.min_items: 至少选择 {{.Min}} 项
+validation.max_items: 最多选择 {{.Max}} 项
+validation.unique: 不能有重复项
+validation.integer: 必须是整数
+validation.number: 必须是数字
+validation.boolean: 必须是 true、false、1 或 0
+validation.one_of: 不是可选的值
+validation.email: 邮箱格式不正确
+validation.url: 网址格式不正确
+validation.date_time: 日期时间格式不正确
+validation.date: 日期格式不正确
+validation.time: 时间格式不正确
+validation.format: 格式不正确
+validation.pattern: 格式不正确
+validation.pattern_description: 必须是{{.Description}}
+validation.type: 类型不正确
+validation.unexpected: 不支持这个字段
+validation.failed: 提交的内容有误
+queue.failed_job_not_found: 失败任务不存在
+queue.topic_not_found: "topic 不存在：没有 Worker 为它注册处理函数"
+queue.no_admin: 应用没有设置队列的 Admin，不能暂停和恢复 topic
+schedule.not_found: 没有这个定时任务
+apitoken.invalid: 登录已失效，请重新登录
+database.busy: 服务繁忙，请稍后再试
+database.unavailable: 服务暂时不可用，请稍后再试
+doctor.failed: 服务暂时不可用，请稍后再试
+ai.bad_request: 没有可以回答的消息
+ai.attachment_not_found: 对话中没有这个附件
+ai.no_worker: AI 助手暂时不可用，请稍后再试
+ai.shutting_down: 服务正在重启，请稍后再试
+filesystem.invalid: 上传的文件不完整
+filesystem.too_large: 文件太大
+filesystem.not_uploaded: 文件还没有上传完成
+filesystem.direct_upload_unsupported: 不支持直接上传
+filesystem.not_accepted: 不支持这种文件
+filesystem.not_found: 文件不存在或已过期
+push.invalid_device: 设备信息不正确
+settings.invalid: 设置不合法
+savedview.not_found: 视图不存在
+savedview.forbidden: 没有权限管理这个视图
+savedview.name_taken: "视图名称“{{.name}}”已存在"
+savedview.invalid_name: "视图名称不能为空且最多 {{.max}} 个字符"
+savedview.invalid_scope: 视图作用域不合法
+savedview.limit_exceeded: "视图数量已达到上限（最多 {{.limit}} 个）"
+savedview.scope.shared: 共享
+savedview.scope.personal: 个人
+webhook.endpoint_not_found: Webhook 地址不存在
+webhook.delivery_not_found: 投递记录不存在
+webhook.invalid_url: Webhook 地址必须是 http 或 https 的完整地址
+webhook.invalid_events: 至少订阅一个事件，事件名的格式要正确
+webhook.invalid_signature: Webhook 签名不正确
+queue.topic.schedules.run.label: 定时任务手动执行
+queue.topic.schedules.run.description: 执行后台定时任务页面发起的“立即执行”请求
+queue.topic.webhook.deliver.label: Webhook 投递
+queue.topic.webhook.deliver.description: 向订阅方回调地址投递事件通知
+queue.topic.push.deliver.label: 移动端推送
+queue.topic.push.deliver.description: 向已登记的移动设备发送系统推送通知
+ops.query_rejected: "查询被拒绝：{{.reason}}"
+ops.query_failed: "查询失败：{{.reason}}"
+feature.not_found: 功能开关不存在
+feature.tenant_required: 作用域为租户时必须填写租户 ID
+feature.scope.everyone: 全员
+feature.scope.tenant: 租户
+feature.mode.on: 开启
+feature.mode.off: 关闭
+feature.mode.force_on: 强制开启
+feature.mode.force_off: 强制关闭
+feature.mode.percent: 按比例放量
+activity.actor.system: 系统
+login.event.signed_in: 登录成功
+login.event.sign_in_failed: 登录失败
+login.event.signed_out: 退出登录
+login.event.password_reset: 重置密码
+login.event.two_factor_enabled: 启用二次验证
+login.event.two_factor_disabled: 关闭二次验证
+login.method.password: 密码
+login.method.email: 邮箱验证码
+login.method.phone: 短信验证码
+login.method.totp: 验证器
+login.method.recovery: 恢复码
+login.method.passkey: 通行密钥
+login.method.idp_mfa: IdP 多因素
+login.reason.invalid_identifier: 登录标识格式不正确
+login.reason.unknown_identifier: 账号不存在
+login.reason.wrong_password: 密码错误
+login.reason.rate_limited: 尝试过于频繁，已触发限流
+login.reason.method_not_allowed: 登录策略不允许该方式
+login.reason.invalid_code: 验证码不正确或已过期
+login.reason.invalid_proof: 登录验证已过期或超过尝试上限
+login.reason.account_rejected: 账号状态不允许登录
