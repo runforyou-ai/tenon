@@ -456,8 +456,8 @@ func TestDeployStandaloneOpsDirAndMultiTargetDryRun(t *testing.T) {
 		}
 	}
 	write(filepath.Join(opsRoot, "deploy/app.yaml"), "app: omirouter\nrepo: OmiRouter/OmiRouter\n")
-	write(filepath.Join(extTargets, "prod/target.yaml"), "hosts: [10.0.0.1]\n")
-	write(filepath.Join(extTargets, "partner-acme/target.yaml"), "instance: acme-router\nhosts: [10.0.0.2]\n")
+	write(filepath.Join(extTargets, "prod/target.yaml"), "instance: omirouter\nuser: deploy\nservice_user: omirouter\ndir: /opt/omirouter\nhosts: [10.0.0.1]\n")
+	write(filepath.Join(extTargets, "partner-acme/target.yaml"), "instance: acme-router\nuser: deploy\nservice_user: acme-router\ndir: /opt/acme-router\nhosts: [10.0.0.2]\n")
 
 	t.Chdir(opsRoot)
 	t.Setenv("TENON_DEPLOY_TARGETS", extTargets)

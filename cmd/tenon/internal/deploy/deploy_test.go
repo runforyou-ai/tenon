@@ -107,15 +107,19 @@ func TestLoadTargetsMultiInstanceDefaultsAndGuardrails(t *testing.T) {
 		"deploy/app.yaml": `app: omirouter
 repo: acme/omirouter
 keep_releases: 7
-defaults:
-  user: ecs-user
-  port: 2222
 `,
-		"deploy/targets/prod/target.yaml": `hosts: [10.0.0.1]
+		"deploy/targets/prod/target.yaml": `instance: omirouter
+user: ecs-user
+port: 2222
+service_user: omirouter
+dir: /opt/omirouter
+hosts: [10.0.0.1]
 `,
 		"deploy/targets/prod/config.yaml": "logs:\n  level: info\n",
 		"deploy/targets/partner-acme/target.yaml": `instance: acme-router
 user: acme-ops
+service_user: acme-router
+dir: /opt/acme-router
 config_files:
   - ../../../config/app.yaml
   - ./config.yaml
@@ -131,7 +135,7 @@ hosts: [203.0.113.20]
 		t.Fatalf("expected guardrail error for multiple targets, got %v", err)
 	}
 
-	// 2. 加载默认实例名的 prod：继承 defaults.user/port，自动发现同目录 config.yaml，env_file 默认非严格模式。
+	// 2. 加载显式声明身份与目录的 prod：自动发现同目录 config.yaml，env_file 默认非严格模式。
 	prod, err := deploy.Load(opts, "prod")
 	if err != nil {
 		t.Fatalf("Load prod: %v", err)
@@ -177,14 +181,29 @@ hosts: [203.0.113.20]
 func TestBuildTargetMultiRoleAndValidationErrors(t *testing.T) {
 	t.Parallel()
 	af := deploy.AppFile{App: "blog"}
+	base := func(tf deploy.TargetFile) deploy.TargetFile {
+		if tf.Instance == "" {
+			tf.Instance = "blog"
+		}
+		if tf.User == "" {
+			tf.User = "deploy"
+		}
+		if tf.ServiceUser == "" {
+			tf.ServiceUser = "blog"
+		}
+		if tf.Dir == "" {
+			tf.Dir = "/opt/blog"
+		}
+		return tf
+	}
 
 	// 同构 hosts 写法支持顶层 max_parallel、stop_timeout 和 env，且不生成假角色。
-	homo, err := deploy.BuildTarget(af, "", "blog", "prod", deploy.TargetFile{
+	homo, err := deploy.BuildTarget(af, "blog", "prod", base(deploy.TargetFile{
 		Hosts:       []string{"10.0.1.1", "10.0.1.2"},
 		MaxParallel: 2,
 		StopTimeout: "60s",
 		Env:         map[string]string{"GOMAXPROCS": "2"},
-	}, "")
+	}), "")
 	if err != nil {
 		t.Fatalf("BuildTarget homo: %v", err)
 	}
@@ -194,7 +213,7 @@ func TestBuildTargetMultiRoleAndValidationErrors(t *testing.T) {
 	}
 
 	// 按服务器拆分的 roles：支持单角色多 part（如 background: [worker, scheduler]），且继承并覆盖顶层参数。
-	multi, err := deploy.BuildTarget(af, "", "blog", "prod", deploy.TargetFile{
+	multi, err := deploy.BuildTarget(af, "blog", "prod", base(deploy.TargetFile{
 		StopTimeout: "45s",
 		Env:         map[string]string{"GOMAXPROCS": "2", "APP_REGION": "cn"},
 		Roles: map[string]deploy.Role{
@@ -210,7 +229,7 @@ func TestBuildTargetMultiRoleAndValidationErrors(t *testing.T) {
 				Env:         map[string]string{"GOMAXPROCS": "4"},
 			},
 		},
-	}, "")
+	}), "")
 	if err != nil {
 		t.Fatalf("BuildTarget multi: %v", err)
 	}
@@ -227,23 +246,28 @@ func TestBuildTargetMultiRoleAndValidationErrors(t *testing.T) {
 		t.Fatalf("waves = %+v", waves)
 	}
 
-	// 非法配置均应报错。
+	// 必填字段缺失与非法配置均应报错。
 	for name, tc := range map[string]struct {
 		af deploy.AppFile
 		tf deploy.TargetFile
 	}{
-		"bad repo":         {deploy.AppFile{App: "blog", Repo: "invalid"}, deploy.TargetFile{Hosts: []string{"a"}}},
-		"bad instance":     {af, deploy.TargetFile{Instance: "Bad_Name", Hosts: []string{"a"}}},
-		"both hosts roles": {af, deploy.TargetFile{Hosts: []string{"a"}, Roles: map[string]deploy.Role{"http": {Hosts: []string{"a"}}}}},
-		"bad migrate_host": {af, deploy.TargetFile{MigrateHost: "nope", Hosts: []string{"a"}}},
-		"cross-role host":  {af, deploy.TargetFile{Roles: map[string]deploy.Role{"http": {Hosts: []string{"a"}}, "worker": {Hosts: []string{"a"}}}}},
-		"dup host":         {af, deploy.TargetFile{Hosts: []string{"a", "a"}}},
-		"dup role part":    {af, deploy.TargetFile{Roles: map[string]deploy.Role{"bg": {Parts: []string{"worker", "worker"}, Hosts: []string{"a"}}}}},
-		"bad top env key":  {af, deploy.TargetFile{Hosts: []string{"a"}, Env: map[string]string{"bad-key": "1"}}},
-		"bad role env key": {af, deploy.TargetFile{Roles: map[string]deploy.Role{"worker": {Hosts: []string{"a"}, Env: map[string]string{"bad-key": "1"}}}}},
-		"dup remote cfg":   {af, deploy.TargetFile{Hosts: []string{"a"}, ConfigFiles: []string{"../a/config.yaml", "./config.yaml"}}},
+		"missing instance":     {af, deploy.TargetFile{User: "deploy", ServiceUser: "blog", Dir: "/opt/blog", Hosts: []string{"a"}}},
+		"missing user":         {af, deploy.TargetFile{Instance: "blog", ServiceUser: "blog", Dir: "/opt/blog", Hosts: []string{"a"}}},
+		"missing service_user": {af, deploy.TargetFile{Instance: "blog", User: "deploy", Dir: "/opt/blog", Hosts: []string{"a"}}},
+		"missing dir":          {af, deploy.TargetFile{Instance: "blog", User: "deploy", ServiceUser: "blog", Hosts: []string{"a"}}},
+		"relative dir":         {af, deploy.TargetFile{Instance: "blog", User: "deploy", ServiceUser: "blog", Dir: "opt/blog", Hosts: []string{"a"}}},
+		"bad repo":             {deploy.AppFile{App: "blog", Repo: "invalid"}, base(deploy.TargetFile{Hosts: []string{"a"}})},
+		"bad instance":         {af, base(deploy.TargetFile{Instance: "Bad_Name", Hosts: []string{"a"}})},
+		"both hosts roles":     {af, base(deploy.TargetFile{Hosts: []string{"a"}, Roles: map[string]deploy.Role{"http": {Hosts: []string{"a"}}}})},
+		"bad migrate_host":     {af, base(deploy.TargetFile{MigrateHost: "nope", Hosts: []string{"a"}})},
+		"cross-role host":      {af, base(deploy.TargetFile{Roles: map[string]deploy.Role{"http": {Hosts: []string{"a"}}, "worker": {Hosts: []string{"a"}}}})},
+		"dup host":             {af, base(deploy.TargetFile{Hosts: []string{"a", "a"}})},
+		"dup role part":        {af, base(deploy.TargetFile{Roles: map[string]deploy.Role{"bg": {Parts: []string{"worker", "worker"}, Hosts: []string{"a"}}}})},
+		"bad top env key":      {af, base(deploy.TargetFile{Hosts: []string{"a"}, Env: map[string]string{"bad-key": "1"}})},
+		"bad role env key":     {af, base(deploy.TargetFile{Roles: map[string]deploy.Role{"worker": {Hosts: []string{"a"}, Env: map[string]string{"bad-key": "1"}}}})},
+		"dup remote cfg":       {af, base(deploy.TargetFile{Hosts: []string{"a"}, ConfigFiles: []string{"../a/config.yaml", "./config.yaml"}})},
 	} {
-		if _, err := deploy.BuildTarget(tc.af, "", "blog", "prod", tc.tf, ""); err == nil {
+		if _, err := deploy.BuildTarget(tc.af, "blog", "prod", tc.tf, ""); err == nil {
 			t.Errorf("%s: expected error", name)
 		}
 	}
@@ -276,8 +300,11 @@ func TestParseGitHubRepoAndReleaseID(t *testing.T) {
 
 func TestRenderUnitAndWrapperWithCustomInstance(t *testing.T) {
 	t.Parallel()
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "", "omirouter", "partner-acme", deploy.TargetFile{
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "omirouter", "partner-acme", deploy.TargetFile{
 		Instance:    "acme-router",
+		User:        "deploy",
+		ServiceUser: "acme-router",
+		Dir:         "/opt/acme-router",
 		ConfigFiles: []string{"config.yaml"},
 		Hosts:       []string{"10.0.0.1"},
 	}, "/tmp/acme")
@@ -315,8 +342,12 @@ func TestRenderUnitAndWrapperWithCustomInstance(t *testing.T) {
 	}
 
 	// 按角色渲染自包含 unit：直写 TimeoutStopSec、Environment 与 serve <parts...>。
-	roleTarget, err := deploy.BuildTarget(deploy.AppFile{App: "blog"}, "", "blog", "prod", deploy.TargetFile{
-		EnvFile: "/etc/blog/env",
+	roleTarget, err := deploy.BuildTarget(deploy.AppFile{App: "blog"}, "blog", "prod", deploy.TargetFile{
+		Instance:    "blog",
+		User:        "deploy",
+		ServiceUser: "blog",
+		Dir:         "/opt/blog",
+		EnvFile:     "/etc/blog/env",
 		Roles: map[string]deploy.Role{
 			"background": {
 				Parts:       []string{"worker", "scheduler"},
@@ -345,9 +376,12 @@ func TestRenderUnitAndWrapperWithCustomInstance(t *testing.T) {
 
 func TestSetupCreatesArtifactsAndUnitByInstance(t *testing.T) {
 	t.Parallel()
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "", "omirouter", "partner-acme", deploy.TargetFile{
-		Instance: "acme-router",
-		EnvFile:  "/etc/acme-router/env",
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "omirouter", "partner-acme", deploy.TargetFile{
+		Instance:    "acme-router",
+		User:        "deploy",
+		ServiceUser: "acme-router",
+		Dir:         "/opt/acme-router",
+		EnvFile:     "/etc/acme-router/env",
 		Roles: map[string]deploy.Role{
 			"worker": {Hosts: []string{"10.0.0.1"}, StopTimeout: "120s"},
 		},
@@ -391,9 +425,9 @@ func TestDeployManyBuildsOnceAndFailsFast(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"deploy/app.yaml":                         "app: omirouter\narch: amd64\n",
-		"deploy/targets/prod/target.yaml":         "hosts: [prod-1]\n",
+		"deploy/targets/prod/target.yaml":         "instance: omirouter\nuser: deploy\nservice_user: omirouter\ndir: /opt/omirouter\nhosts: [prod-1]\n",
 		"deploy/targets/prod/config.yaml":         "logs:\n  level: info\n",
-		"deploy/targets/partner-acme/target.yaml": "instance: acme-router\nhosts: [acme-1]\n",
+		"deploy/targets/partner-acme/target.yaml": "instance: acme-router\nuser: deploy\nservice_user: acme-router\ndir: /opt/acme-router\nhosts: [acme-1]\n",
 		"deploy/targets/partner-acme/config.yaml": "logs:\n  level: warn\n",
 	})
 	targets, err := deploy.LoadMany(deploy.LoadOptions{Dir: filepath.Join(root, "deploy")}, []string{"prod", "partner-acme"}, false)
@@ -498,8 +532,12 @@ func TestDeployMultiRoleContentDedupConfigCheckAllAndPruneNumeric(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog", KeepReleases: 2}, dir, "blog", "prod", deploy.TargetFile{
-		ConfigDir: cfgDir,
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog", KeepReleases: 2}, "blog", "prod", deploy.TargetFile{
+		Instance:    "blog",
+		User:        "deploy",
+		ServiceUser: "blog",
+		Dir:         "/opt/blog",
+		ConfigDir:   cfgDir,
 		Roles: map[string]deploy.Role{
 			"http":   {Hosts: []string{"web-1", "web-2"}},
 			"worker": {Hosts: []string{"worker-1"}},
@@ -623,7 +661,7 @@ func TestDeployNoOpAndUnitRestart(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
 		"deploy/app.yaml":                 "app: blog\narch: amd64\n",
-		"deploy/targets/prod/target.yaml": "hosts: [web-1]\n",
+		"deploy/targets/prod/target.yaml": "instance: blog\nuser: deploy\nservice_user: blog\ndir: /opt/blog\nhosts: [web-1]\n",
 		"deploy/targets/prod/config.yaml": "http:\n  addr: ':8080'\n",
 	})
 	binPath := filepath.Join(dir, "blog-bin")
@@ -722,7 +760,7 @@ func TestDeployConfigOnlySkipsBuildUploadAndMigrate(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
 		"deploy/app.yaml":                 "app: blog\n",
-		"deploy/targets/prod/target.yaml": "hosts: [web-1]\n",
+		"deploy/targets/prod/target.yaml": "instance: blog\nuser: deploy\nservice_user: blog\ndir: /opt/blog\nhosts: [web-1]\n",
 		"deploy/targets/prod/config.yaml": "logs:\n  level: debug\n",
 	})
 	target, err := deploy.Load(deploy.LoadOptions{Dir: filepath.Join(dir, "deploy")}, "prod")
@@ -806,9 +844,12 @@ func TestDeployFromGitHubTagWithCustomInstance(t *testing.T) {
 		App:  "omirouter",
 		Repo: "acme/omirouter",
 		Arch: "amd64",
-	}, dir, "omirouter", "partner-acme", deploy.TargetFile{
-		Instance: "acme-router",
-		Hosts:    []string{"web-1"},
+	}, "omirouter", "partner-acme", deploy.TargetFile{
+		Instance:    "acme-router",
+		User:        "deploy",
+		ServiceUser: "acme-router",
+		Dir:         "/opt/acme-router",
+		Hosts:       []string{"web-1"},
 	}, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -847,7 +888,11 @@ func TestDeployAutoRollbackAndLockBusy(t *testing.T) {
 	if err := os.WriteFile(binPath, []byte("bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog", Arch: "amd64"}, dir, "blog", "prod", deploy.TargetFile{
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog", Arch: "amd64"}, "blog", "prod", deploy.TargetFile{
+		Instance:    "blog",
+		User:        "deploy",
+		ServiceUser: "blog",
+		Dir:         "/opt/blog",
 		Roles: map[string]deploy.Role{
 			"worker": {Hosts: []string{"worker-1"}},
 			"http":   {Hosts: []string{"web-1"}},
@@ -899,8 +944,12 @@ func TestDeployAutoRollbackAndLockBusy(t *testing.T) {
 
 func TestRollbackByHistoryAndByTagAndListReleases(t *testing.T) {
 	t.Parallel()
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog"}, "", "blog", "prod", deploy.TargetFile{
-		Hosts: []string{"web-1"},
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "blog"}, "blog", "prod", deploy.TargetFile{
+		Instance:    "blog",
+		User:        "deploy",
+		ServiceUser: "blog",
+		Dir:         "/opt/blog",
+		Hosts:       []string{"web-1"},
 	}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -960,8 +1009,11 @@ func TestRollbackByHistoryAndByTagAndListReleases(t *testing.T) {
 
 func TestStatusLogsAndMaintenanceWithCustomInstance(t *testing.T) {
 	t.Parallel()
-	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "", "omirouter", "partner-acme", deploy.TargetFile{
+	target, err := deploy.BuildTarget(deploy.AppFile{App: "omirouter"}, "omirouter", "partner-acme", deploy.TargetFile{
 		Instance:        "acme-router",
+		User:            "deploy",
+		ServiceUser:     "acme-router",
+		Dir:             "/opt/acme-router",
 		MaintenanceFile: "/etc/nginx/acme-router.maintenance",
 		Roles: map[string]deploy.Role{
 			"http":   {Hosts: []string{"web-1", "web-2"}},
@@ -1017,12 +1069,13 @@ func TestObserveUserSeparationSetupAndLogs(t *testing.T) {
 	t.Parallel()
 	target, err := deploy.BuildTarget(deploy.AppFile{
 		App: "omirouter",
-		Defaults: deploy.TargetDefaults{
-			User:        "deploy",
-			ObserveUser: "observe",
-		},
-	}, "", "omirouter", "prod", deploy.TargetFile{
-		Hosts: []string{"10.0.0.10"},
+	}, "omirouter", "prod", deploy.TargetFile{
+		Instance:    "omirouter",
+		User:        "deploy",
+		ObserveUser: "observe",
+		ServiceUser: "omirouter",
+		Dir:         "/opt/omirouter",
+		Hosts:       []string{"10.0.0.10"},
 	}, "")
 	if err != nil {
 		t.Fatal(err)

@@ -16,7 +16,7 @@ go tool tenon add deploy --user <ssh用户> --host <服务器IP>
 
 每套独立部署实例放在 `deploy/targets/<目标名>/` 下（新增合作方或环境时复制 `deploy/example/` 即可，也可通过环境变量 `TENON_DEPLOY_TARGETS` 指向外部私有运维仓库）。每个目标包含：
 
-- `target.yaml`：声明该实例的主机/角色与远端 `instance` 名（留空默认 `{{app}}`；合作方需要独立名称时可改为任意标识，systemd unit、用户、目录、二进制与运维命令均按 `instance` 隔离）。
+- `target.yaml`：自包含声明该实例的远端标识（必填：`instance`、`user`、`service_user`、`dir`）与主机/角色；systemd unit、系统用户、部署目录、二进制与运维命令均按这些显式配置执行。
 - `config.yaml`：该实例的独立生产配置（同目录存在时自动以 `0640` 权限同步并作为唯一 `--config` 传入）；生产默认参数（监听 `127.0.0.1:8080`、信任同机回环反代 `127.0.0.1/32` 与 `::1/128`、超时、健康探针过滤与日志级别）由框架及应用 `Config.SetDefaults` 提供，此处仅填本实例必要差异项与凭据：
 
 ```yaml

@@ -1,5 +1,5 @@
 // Package deploy 实现 tenon deploy：基于 SSH 和 systemd 的原生单二进制零停机部署与远端运维，
-// 以 deploy/app.yaml（产物与公共默认值）+ deploy/targets/<name>/（每套独立实例）分层组织，
+// 以 deploy/app.yaml（构建产物声明）+ deploy/targets/<name>/（每套独立实例）分层组织，
 // 支持任意实例命名（app 与 instance 分离）、多服务角色拓扑、一次构建多目标安全滚动以及人类和 AI 双模输出。
 package deploy
 
@@ -34,8 +34,6 @@ const (
 	EnvTargetsDir = "TENON_DEPLOY_TARGETS"
 	// DefaultKeepReleases 是各节点默认保留的历史发布目录数量。
 	DefaultKeepReleases = 5
-	// DefaultSSHUser 是未填写 SSH 登录用户时的默认值。
-	DefaultSSHUser = "deploy"
 )
 
 // safeName 限制产物名、实例名、目标名、服务用户名、角色名和服务部分名只包含小写字母、数字和连字符。
@@ -47,38 +45,27 @@ var safeUserName = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 // safeEnvKey 限制写入 systemd unit 的环境变量键为标准 POSIX 环境变量名。
 var safeEnvKey = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
-// AppFile 是 deploy/app.yaml 的顶层结构，描述构建产物信息与各部署实例共享的默认值（进仓库，不含主机和密钥）。
+// AppFile 是 deploy/app.yaml 的顶层结构，描述构建产物与发布基础参数（进仓库，不含主机和密钥）。
 type AppFile struct {
-	App          string         `yaml:"app"`           // 构建产物与 Release 资产名，留空时取项目入口包目录名
-	Repo         string         `yaml:"repo"`          // GitHub 仓库（owner/repo），供 --tag 拉取 Release 产物；留空时从 git origin 推导
-	Arch         string         `yaml:"arch"`          // 默认目标 Linux 架构（amd64、arm64）；留空时自动探测
-	KeepReleases int            `yaml:"keep_releases"` // 默认保留的历史发布目录数量，默认 5
-	HasSSR       *bool          `yaml:"has_ssr"`       // 是否包含服务端渲染前端（setup 时检查 glibc）；留空时由项目配置推导
-	Defaults     TargetDefaults `yaml:"defaults"`      // 所有部署实例继承的默认参数
+	App          string `yaml:"app"`           // 构建产物与 Release 资产名，留空时取项目入口包目录名
+	Repo         string `yaml:"repo"`          // GitHub 仓库（owner/repo），供 --tag 拉取 Release 产物；留空时从 git origin 推导
+	Arch         string `yaml:"arch"`          // 默认目标 Linux 架构（amd64、arm64）；留空时自动探测
+	KeepReleases int    `yaml:"keep_releases"` // 默认保留的历史发布目录数量，默认 5
+	HasSSR       *bool  `yaml:"has_ssr"`       // 是否包含服务端渲染前端（setup 时检查 glibc）；留空时由项目配置推导
 }
 
-// TargetDefaults 是 deploy/app.yaml 中供各实例继承的公共默认值，可在 target.yaml 中逐项覆盖。
-type TargetDefaults struct {
-	User                string   `yaml:"user"`                  // 默认 SSH 登录用户，留空时为 deploy
-	Port                int      `yaml:"port"`                  // 默认 SSH 端口，0 表示沿用 ssh 配置
-	IdentityFile        string   `yaml:"identity_file"`         // 默认 SSH 私钥路径（相对路径以 app.yaml 目录为基准）
-	ObserveUser         string   `yaml:"observe_user"`          // 可选：默认只读观测 SSH 用户（用于 status/logs/releases 与 tenon mcp），留空时沿用 user
-	ObserveIdentityFile string   `yaml:"observe_identity_file"` // 可选：默认只读观测 SSH 私钥路径，留空时沿用 identity_file
-	ConfigFiles         []string `yaml:"config_files"`          // 默认叠加的配置文件路径（以 app.yaml 目录为基准）
-}
-
-// TargetFile 是 deploy/targets/<name>/target.yaml 的结构，描述一套独立部署实例的身份、拓扑与运行参数。
+// TargetFile 是 deploy/targets/<name>/target.yaml 的结构，自包含描述一套独立部署实例的身份、拓扑与运行参数。
 type TargetFile struct {
-	Instance            string            `yaml:"instance"`              // 远端实例名（驱动 systemd unit、用户、目录、二进制和运维命令），留空时默认等于 app
+	Instance            string            `yaml:"instance"`              // 必填：远端实例名（驱动 systemd unit、二进制与运维命令）
 	Arch                string            `yaml:"arch"`                  // 覆盖默认目标 Linux 架构（amd64、arm64）
 	KeepReleases        int               `yaml:"keep_releases"`         // 覆盖默认保留发布数
-	User                string            `yaml:"user"`                  // SSH 登录用户，留空继承 defaults.user
-	Port                int               `yaml:"port"`                  // SSH 端口，0 继承 defaults.port
-	IdentityFile        string            `yaml:"identity_file"`         // SSH 私钥路径，留空继承 defaults.identity_file
-	ObserveUser         string            `yaml:"observe_user"`          // 可选：只读观测 SSH 用户，留空继承 defaults.observe_user，仍为空时沿用 user
-	ObserveIdentityFile string            `yaml:"observe_identity_file"` // 可选：只读观测 SSH 私钥路径，留空继承 defaults.observe_identity_file
-	ServiceUser         string            `yaml:"service_user"`          // 运行应用的 Linux 系统用户，默认与 instance 相同
-	Dir                 string            `yaml:"dir"`                   // 远端部署目录，默认 /opt/<instance>
+	User                string            `yaml:"user"`                  // 必填：SSH 登录用户
+	Port                int               `yaml:"port"`                  // SSH 端口，0 表示沿用 ssh 配置
+	IdentityFile        string            `yaml:"identity_file"`         // SSH 私钥路径（相对路径以 target.yaml 所在目录为基准）
+	ObserveUser         string            `yaml:"observe_user"`          // 可选：只读观测 SSH 用户（用于 status/logs/releases 与 tenon mcp），留空时沿用 user
+	ObserveIdentityFile string            `yaml:"observe_identity_file"` // 可选：只读观测 SSH 私钥路径，留空时沿用 identity_file
+	ServiceUser         string            `yaml:"service_user"`          // 必填：运行应用的 Linux 系统用户
+	Dir                 string            `yaml:"dir"`                   // 必填：远端部署绝对目录，例如 /opt/blog
 	EnvFile             string            `yaml:"env_file"`              // 可选：远端环境变量文件路径；显式填写时严格要求存在，省略时默认 /etc/<instance>/env（systemd 允许缺失）
 	ConfigDir           string            `yaml:"config_dir"`            // 要同步的本地配置目录（相对于 target.yaml 所在目录），与 config_files 互斥
 	ConfigFiles         []string          `yaml:"config_files"`          // 按顺序叠加加载的本地配置文件列表（相对于 target.yaml 所在目录）；留空时自动识别同目录 config.yaml
@@ -138,7 +125,7 @@ type ConfigFile struct {
 	RemotePath string `json:"remote_path"` // 远端工作目录下的相对路径，例如 config/config.yaml
 }
 
-// Target 是补齐默认值、按主机归并角色并通过校验的单个部署目标实例。
+// Target 是按主机归并角色并通过校验的单个部署目标实例。
 type Target struct {
 	App                 string          `json:"app"`                    // 构建产物与 Release 资产名
 	Name                string          `json:"target"`                 // 目标名（deploy/targets/<target> 目录名）
@@ -432,7 +419,7 @@ func LoadTopology(opts LoadOptions) (Topology, error) {
 		Targets:      make(map[string]TargetTopology, len(names)),
 	}
 	for _, name := range names {
-		t, err := loadOneTarget(af, dir, opts.DefaultApp, targetsDir, name)
+		t, err := loadOneTarget(af, opts.DefaultApp, targetsDir, name)
 		if err != nil {
 			return Topology{}, err
 		}
@@ -523,7 +510,7 @@ func LoadMany(opts LoadOptions, rawNames []string, all bool) ([]Target, error) {
 
 	out := make([]Target, 0, len(selected))
 	for _, name := range selected {
-		t, err := loadOneTarget(af, dir, opts.DefaultApp, targetsDir, name)
+		t, err := loadOneTarget(af, opts.DefaultApp, targetsDir, name)
 		if err != nil {
 			return nil, err
 		}
@@ -533,7 +520,7 @@ func LoadMany(opts LoadOptions, rawNames []string, all bool) ([]Target, error) {
 }
 
 // loadOneTarget 从 targetsDir/<name>/target.yaml 解析并构建完整的 Target。
-func loadOneTarget(af AppFile, appDir, defaultApp, targetsDir, targetName string) (Target, error) {
+func loadOneTarget(af AppFile, defaultApp, targetsDir, targetName string) (Target, error) {
 	targetDir := filepath.Join(targetsDir, targetName)
 	tfPath := filepath.Join(targetDir, TargetFileName)
 	data, err := os.ReadFile(tfPath)
@@ -546,11 +533,11 @@ func loadOneTarget(af AppFile, appDir, defaultApp, targetsDir, targetName string
 	if err := dec.Decode(&tf); err != nil {
 		return Target{}, fmt.Errorf("deploy: parse %s: %w", tfPath, err)
 	}
-	return BuildTarget(af, appDir, defaultApp, targetName, tf, targetDir)
+	return BuildTarget(af, defaultApp, targetName, tf, targetDir)
 }
 
-// BuildTarget 将 AppFile 与单个 TargetFile 合并校验并补齐全部默认值，返回可执行的 Target。
-func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFile, targetDir string) (Target, error) {
+// BuildTarget 将 AppFile 与单个 TargetFile 合并校验，返回可执行的 Target。
+func BuildTarget(af AppFile, defaultApp, targetName string, tf TargetFile, targetDir string) (Target, error) {
 	if !safeName.MatchString(targetName) {
 		return Target{}, fmt.Errorf("deploy: target name %q must match %s", targetName, safeName)
 	}
@@ -561,7 +548,7 @@ func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFil
 
 	instance := strings.TrimSpace(tf.Instance)
 	if instance == "" {
-		instance = app
+		return Target{}, fmt.Errorf("deploy: target %q instance is required", targetName)
 	}
 	if !safeName.MatchString(instance) {
 		return Target{}, fmt.Errorf("deploy: target %q instance %q must match %s", targetName, instance, safeName)
@@ -582,51 +569,35 @@ func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFil
 
 	user := strings.TrimSpace(tf.User)
 	if user == "" {
-		user = strings.TrimSpace(af.Defaults.User)
+		return Target{}, fmt.Errorf("deploy: target %q user is required", targetName)
 	}
-	if user == "" {
-		user = DefaultSSHUser
+	if !safeUserName.MatchString(user) {
+		return Target{}, fmt.Errorf("deploy: target %q user %q must match %s", targetName, user, safeUserName)
 	}
 
 	port := tf.Port
-	if port == 0 {
-		port = af.Defaults.Port
-	}
 	if port < 0 || port > 65535 {
 		return Target{}, fmt.Errorf("deploy: target %q port %d out of range", targetName, port)
 	}
 
 	identityFile := strings.TrimSpace(tf.IdentityFile)
-	identityBase := targetDir
-	if identityFile == "" {
-		identityFile = strings.TrimSpace(af.Defaults.IdentityFile)
-		identityBase = appDir
-	}
 	if identityFile != "" {
-		identityFile = anchorLocalPath(identityBase, identityFile)
+		identityFile = anchorLocalPath(targetDir, identityFile)
 	}
 
 	observeUser := strings.TrimSpace(tf.ObserveUser)
-	if observeUser == "" {
-		observeUser = strings.TrimSpace(af.Defaults.ObserveUser)
-	}
 	if observeUser != "" && !safeUserName.MatchString(observeUser) {
 		return Target{}, fmt.Errorf("deploy: target %q observe_user %q must match %s", targetName, observeUser, safeUserName)
 	}
 
 	observeIdentityFile := strings.TrimSpace(tf.ObserveIdentityFile)
-	observeIdentityBase := targetDir
-	if observeIdentityFile == "" {
-		observeIdentityFile = strings.TrimSpace(af.Defaults.ObserveIdentityFile)
-		observeIdentityBase = appDir
-	}
 	if observeIdentityFile != "" {
-		observeIdentityFile = anchorLocalPath(observeIdentityBase, observeIdentityFile)
+		observeIdentityFile = anchorLocalPath(targetDir, observeIdentityFile)
 	}
 
 	serviceUser := strings.TrimSpace(tf.ServiceUser)
 	if serviceUser == "" {
-		serviceUser = instance
+		return Target{}, fmt.Errorf("deploy: target %q service_user is required", targetName)
 	}
 	if !safeName.MatchString(serviceUser) {
 		return Target{}, fmt.Errorf("deploy: target %q service_user %q must match %s", targetName, serviceUser, safeName)
@@ -634,7 +605,10 @@ func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFil
 
 	remoteDir := strings.TrimSpace(tf.Dir)
 	if remoteDir == "" {
-		remoteDir = path.Join("/opt", instance)
+		return Target{}, fmt.Errorf("deploy: target %q dir is required", targetName)
+	}
+	if !strings.HasPrefix(remoteDir, "/") {
+		return Target{}, fmt.Errorf("deploy: target %q dir %q must be an absolute path", targetName, remoteDir)
 	}
 
 	envFile := strings.TrimSpace(tf.EnvFile)
@@ -668,12 +642,6 @@ func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFil
 				}
 			}
 		}
-		if len(configFiles) == 0 && len(af.Defaults.ConfigFiles) > 0 {
-			configFiles, err = parseConfigFiles(targetName, appDir, af.Defaults.ConfigFiles)
-			if err != nil {
-				return Target{}, err
-			}
-		}
 	}
 
 	maintenanceFile := strings.TrimSpace(tf.MaintenanceFile)
@@ -692,9 +660,6 @@ func BuildTarget(af AppFile, appDir, defaultApp, targetName string, tf TargetFil
 		if strings.ContainsAny(val, "\r\n\x00") {
 			return Target{}, fmt.Errorf("deploy: target %q %s contains invalid control characters", targetName, field)
 		}
-	}
-	if !strings.HasPrefix(remoteDir, "/") {
-		return Target{}, fmt.Errorf("deploy: target %q dir %q must be an absolute path", targetName, remoteDir)
 	}
 	if !strings.HasPrefix(envFile, "/") {
 		return Target{}, fmt.Errorf("deploy: target %q env_file %q must be an absolute path", targetName, envFile)

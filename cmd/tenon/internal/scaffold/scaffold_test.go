@@ -609,13 +609,16 @@ func TestWriteDeploy(t *testing.T) {
 		t.Fatalf("WriteDeploy: files=%v err=%v", files, err)
 	}
 	appYAML := read(dir, "deploy/app.yaml")
-	for _, want := range []string{"app: omirouter", "has_ssr: true", "user: ops"} {
+	for _, want := range []string{"app: omirouter", "has_ssr: true"} {
 		if !strings.Contains(appYAML, want) {
 			t.Errorf("deploy/app.yaml missing %q:\n%s", want, appYAML)
 		}
 	}
+	if strings.Contains(appYAML, "defaults:") {
+		t.Errorf("deploy/app.yaml should not contain defaults:\n%s", appYAML)
+	}
 	targetYAML := read(dir, "deploy/targets/partner-acme/target.yaml")
-	for _, want := range []string{"instance: acme-router", "user: ops", "- prod.example.com"} {
+	for _, want := range []string{"instance: acme-router", "user: ops", "service_user: acme-router", "dir: /opt/acme-router", "- prod.example.com"} {
 		if !strings.Contains(targetYAML, want) {
 			t.Errorf("target.yaml missing %q:\n%s", want, targetYAML)
 		}
@@ -625,8 +628,10 @@ func TestWriteDeploy(t *testing.T) {
 		t.Errorf("config.yaml should leave telemetry.service empty and keep stream-name comment:\n%s", targetCfg)
 	}
 	exampleTarget := read(dir, "deploy/example/target.yaml")
-	if !strings.Contains(exampleTarget, "roles:") || !strings.Contains(exampleTarget, "instance:") {
-		t.Errorf("example target.yaml:\n%s", exampleTarget)
+	for _, want := range []string{"instance: omirouter", "user: ops", "service_user: omirouter", "dir: /opt/omirouter", "roles:"} {
+		if !strings.Contains(exampleTarget, want) {
+			t.Errorf("example target.yaml missing %q:\n%s", want, exampleTarget)
+		}
 	}
 	exampleCfg := read(dir, "deploy/example/config.yaml")
 	if !strings.Contains(exampleCfg, "#     stream-name: omirouter") || strings.Contains(exampleCfg, "service: omirouter") {
@@ -643,7 +648,7 @@ func TestWriteDeploy(t *testing.T) {
 	if _, err := scaffold.WriteDeploy(dir, scaffold.Deploy{Slug: "omirouter", Target: "partner-acme", Force: true}); err != nil {
 		t.Fatalf("overwrite with force: %v", err)
 	}
-	if overwritten := read(dir, "deploy/app.yaml"); !strings.Contains(overwritten, "user: deploy") {
+	if overwritten := read(dir, "deploy/targets/partner-acme/target.yaml"); !strings.Contains(overwritten, "user: deploy") {
 		t.Errorf("default user after overwrite:\n%s", overwritten)
 	}
 }

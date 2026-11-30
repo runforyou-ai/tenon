@@ -31,35 +31,36 @@ go tool tenon deploy setup -t prod
 go tool tenon deploy -t prod
 ```
 
-- **分层组织**：`deploy/app.yaml` 与 `deploy/example/` 提交到仓库，描述产物名（`app`）、Release 仓库和公共默认值；每套独立部署实例放在 `deploy/targets/<目标名>/`（整体加入 `.gitignore`，也可通过环境变量 `TENON_DEPLOY_TARGETS` 或 `--targets-dir` 指向外部私有运维仓库），内含 `target.yaml` 与 `config.yaml`。
+- **分层组织**：`deploy/app.yaml` 与 `deploy/example/` 提交到仓库，描述产物名（`app`）与 Release 仓库；每套独立部署实例放在 `deploy/targets/<目标名>/`（整体加入 `.gitignore`，也可通过环境变量 `TENON_DEPLOY_TARGETS` 或 `--targets-dir` 指向外部私有运维仓库），内含自包含的 `target.yaml`（显式声明 `instance`、`user`、`service_user`、`dir` 与主机/角色）与 `config.yaml`。
 - `tenon deploy setup` 检查目标机为带 systemd 的 Linux（含 SSR 时检查 glibc），按实例名（`instance`）创建系统用户、内容寻址对象池 `artifacts/` 与 `releases/`，按主机角色写入自包含的 `<instance>.service` 与 `/usr/local/bin/<instance>` 运维入口并 `daemon-reload`。
 - `tenon deploy` 校验 Git 工作区干净（可传 `--allow-dirty`），探测架构并本地交叉编译（可传 `--tag vX.Y.Z` 拉取并校验 GitHub Release 产物，或 `--binary` 指定本地文件；使用 `--tag`/`--binary` 或查询运维命令时可脱离源码仓库直接运行），在主节点通过会话级 `flock` 加锁，按 SHA-256 去重后经 gzip 流式上传，二进制、配置与 unit 均未变化时自动跳过（No-op）。随后全机并行 `config check`、主节点 `migrate up` 与 `doctor`，按波次滚动切换（unit 变更时自动 `restart`，其余走 `reload`），最后清理旧发布并回收无引用对象。
 - **版本与发布分离**：`tenon build` 将 `git describe --tags --always --dirty` 注入二进制；远端以单调递增序号（`releases/0001/`）配合不可变 `manifest.json` 与 `history.jsonl` 记录每次发布，支持仅配置热发与精准回滚。
 - 常用运维命令：`config`（仅同步配置并热重载，复用线上二进制）、`releases`（查看历史发布）、`rollback [序号|tag]`、`status [--role http]`、`logs [--role http] [-F] [--since 15m] [--contains ERR]`、`run -- doctor`、`env push|pull`、`maintenance on|off`。
-- **AI 助手与人类同等优先**：所有子命令支持 `--format json` 结构化输出且全程非交互；只读观测与发布预演同步作为 MCP 工具暴露（`tenon_deploy_info`、`tenon_deploy_status`、`tenon_deploy_logs`、`tenon_deploy_plan`），见 [MCP 服务](ai-assistants.md#mcp-servers)。在 `target.yaml` 或 `defaults` 中可选配置 `observe_user`（如 `observe`），`tenon deploy setup` 自动创建仅加入 `systemd-journal` 组、无 `sudo` 权限的低权限观测用户，`status`、`logs`、`releases` 与 MCP 部署观测工具自动使用该用户，与发布账号隔离。
+- **AI 助手与人类同等优先**：所有子命令支持 `--format json` 结构化输出且全程非交互；只读观测与发布预演同步作为 MCP 工具暴露（`tenon_deploy_info`、`tenon_deploy_status`、`tenon_deploy_logs`、`tenon_deploy_plan`），见 [MCP 服务](ai-assistants.md#mcp-servers)。在 `target.yaml` 中可选配置 `observe_user`（如 `observe`），`tenon deploy setup` 自动创建仅加入 `systemd-journal` 组、无 `sudo` 权限的低权限观测用户，`status`、`logs`、`releases` 与 MCP 部署观测工具自动使用该用户，与发布账号隔离。
 
 <a id="multi-targets"></a>
 ### 多独立实例与自定义实例名：`app` 与 `instance`
 
-同一份构建产物（`app`）可部署为任意套独立实例（自用生产、预发、多个合作方服务器），各实例互不干扰：
+同一份构建产物（`app`）可部署为任意套独立实例（自用生产、预发、多个合作方服务器），每个实例在 `target.yaml` 中显式声明 `instance`、`user`、`service_user`、`dir` 与主机拓扑：
 
 ```yaml
 # deploy/app.yaml（进仓库）
-app: omirouter
-repo: owner/omirouter
+app: omi-router
+repo: owner/omi-router
 keep_releases: 5
-defaults:
-  user: deploy
 ```
 
 ```yaml
 # deploy/targets/partner-acme/target.yaml（不进仓库）
-instance: acme-router     # 留空时默认等于 app；设置后远端全部资源按 acme-router 隔离
+instance: acme-router
+user: deploy
+service_user: acme-router
+dir: /opt/acme-router
 hosts:
   - 203.0.113.20
 ```
 
-- **完全命名空间隔离**：目标机上的 systemd unit（`/etc/systemd/system/<instance>.service`）、`RuntimeDirectory`（`/run/<instance>`）、默认系统用户（`<instance>`）、默认目录（`/opt/<instance>`）、远端二进制（`/opt/<instance>/bin/<instance>`）与命令行入口（`/usr/local/bin/<instance>`）均使用 `instance`，而本地构建与 `--tag` 下载仍使用 `app`。
+- **完全命名空间隔离**：目标机上的 systemd unit（`/etc/systemd/system/<instance>.service`）、`RuntimeDirectory`（`/run/<instance>`）、系统用户（`service_user`）、部署目录（`dir`）、远端二进制（`<dir>/bin/<instance>`）与命令行入口（`/usr/local/bin/<instance>`）均按 `target.yaml` 显式配置隔离，本地构建与 `--tag` 下载使用 `app`。
 - **安全防手滑**：仅存在 1 个目标时可省略 `-t` 自动选中；存在 2 个及以上目标时必须显式传入 `-t <target>`（或 `--all`）。
 - **一次构建，串行发布多目标**：`go tool tenon deploy -t prod -t partner-acme`（或 `--all`）对同一架构只构建一次二进制，按顺序逐个实例发布，任一目标失败立即熔断。
 
@@ -70,7 +71,10 @@ hosts:
 
 ```yaml
 # deploy/targets/prod/target.yaml
+instance: blog
 user: deploy
+service_user: blog
+dir: /opt/blog
 migrate_host: 10.0.1.21           # 可选；未写时默认选首个非入口节点
 roles:
   http:
@@ -95,6 +99,10 @@ roles:
 
 ```yaml
 # deploy/targets/prod/target.yaml
+instance: blog
+user: deploy
+service_user: blog
+dir: /opt/blog
 config_files:
   - ../../../config/app.yaml
   - ./config.yaml

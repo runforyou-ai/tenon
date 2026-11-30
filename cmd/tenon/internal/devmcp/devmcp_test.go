@@ -335,13 +335,20 @@ func TestDeployTools(t *testing.T) {
 		}
 	}
 	writeDeploy("deploy/app.yaml", "app: blog\n")
-	writeDeploy("deploy/targets/prod/target.yaml", `roles:
+	writeDeploy("deploy/targets/prod/target.yaml", `instance: blog
+user: deploy
+service_user: blog
+dir: /opt/blog
+roles:
   http:
     hosts: [web-1, web-2]
   worker:
     hosts: [worker-1]
 `)
 	writeDeploy("deploy/targets/partner-a/target.yaml", `instance: acme-blog
+user: deploy
+service_user: acme-blog
+dir: /opt/acme-blog
 hosts: [acme-1]
 `)
 
