@@ -97,7 +97,7 @@ type Option func(*Store)
 //
 // 缓存不改变“权限变化立即生效”：Assign、Unassign、RemoveMember 使主体的缓存失效，UpdateRole、DeleteRole 使全部缓存失效，
 // 方法返回之后的读取都得到新的权限，多个实例共用同一份缓存。失效在 Store 的事务提交之后执行；
-// Store 建在 database.Tx 上时，改为在外层事务提交之后执行（Tx.AfterCommit），建在其他事务上时 NewStore panic。
+// Store 建在 database.Tx 上时通过 Tx.AfterCommit 在外层事务提交后执行，建在其他事务上时 NewStore panic。
 // 失效失败时修改照常成功，记录 Error 日志，旧的权限最多保留 ttl。绕过 Store 直接修改表时同样最多保留 ttl。
 //
 // 修改角色和分配的每个 Store 都要使用同一个 rdb 和 prefix 的 Cache，缓存才会随修改失效。

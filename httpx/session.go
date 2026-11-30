@@ -32,7 +32,7 @@ var ErrCrossSite = errorx.Define(errorx.PermissionDenied, "http.cross_site")
 // Token 优先读取 Impersonation cookie，没有时再读取 Name；退出代为登录只需清除 ImpersonationCookie()，保留原登录态。
 type SessionCookie struct {
 	Name          string // 以 __Host- 开头；空字符串表示 DefaultSessionCookieName。
-	Impersonation string // 可选的独立代为登录 cookie 名称，以 __Host- 开头且与 Name 不同；为空表示不单独拆分。
+	Impersonation string // 可选的独立代为登录 cookie 名称，以 __Host- 开头且与 Name 不同；为空时共用 CookieName()。
 }
 
 // Validate 检查名称以 __Host- 开头，并且是合法的 cookie 名称；设置了 Impersonation 时一并校验且不能与 Name 相同。

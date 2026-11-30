@@ -49,7 +49,7 @@ func RenderWrapper(t Target) string {
 
 // RenderUnit 为单台主机生成自包含的 /etc/systemd/system/<instance>.service 内容：
 // 按 instance 隔离 unit、RuntimeDirectory 与二进制名，启用 Type=notify-reload 支持 command.Daemon 零停机热升级；
-// 角色级或顶层的 stop_timeout 与 env 直接写入 unit，不再拆分 drop-in。
+// 角色级或顶层的 stop_timeout 与 env 直接写入 unit。
 func RenderUnit(t Target, h Host) string {
 	bin := path.Join(t.Dir, "bin", t.Instance)
 	storage := path.Join(t.Dir, "storage")

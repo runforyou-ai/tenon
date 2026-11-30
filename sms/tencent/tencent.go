@@ -53,7 +53,7 @@ type Config struct {
 	Region    string              `yaml:"region"`    // 地域，为空时是 DefaultRegion。
 	Endpoint  string              `yaml:"endpoint"`  // 接口的域名，为空时是 DefaultEndpoint。
 	AppID     string              `yaml:"app_id"`    // 短信应用的 SdkAppId，必填。
-	SignName  string              `yaml:"sign_name"` // 审核通过的签名内容（不是签名 ID）。国内短信必填，国际短信可以为空。
+	SignName  string              `yaml:"sign_name"` // 审核通过的签名文字内容。国内短信必填，国际短信可以为空。
 	Templates map[string]Template `yaml:"templates"` // 把应用的模板名对应到审核通过的模板，例如 login_code: {id: "2000001", params: [code]}。
 }
 

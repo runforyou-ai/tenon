@@ -185,7 +185,7 @@ function isContribution(value: unknown): value is ContextMenuContribution {
   )
 }
 
-/** 判断数组元素是否为 ContextMenuSection（而不是 ContextMenuEntry）。 */
+/** 判断数组元素是否为 ContextMenuSection。 */
 function isSectionArray(items: readonly unknown[]): items is readonly ContextMenuSection[] {
   return (
     items.length > 0 &&

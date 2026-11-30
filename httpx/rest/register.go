@@ -100,9 +100,9 @@ type Endpoint struct {
 	Summary     string
 	Description string
 	Public      bool                    // 端点用 Public 声明，任何人都可以访问。
-	Input       reflect.Type            // 处理器的输入类型（不是指针）
-	Output      reflect.Type            // 处理器的输出类型（不是指针）
-	Events      map[string]reflect.Type // SSE 端点的事件名到事件数据类型（不是指针），其他端点为 nil。
+	Input       reflect.Type            // 处理器的输入值类型
+	Output      reflect.Type            // 处理器的输出值类型
+	Events      map[string]reflect.Type // SSE 端点的事件名到事件数据值类型，其他端点为 nil。
 }
 
 // Endpoints 按登记顺序返回已登记的端点。

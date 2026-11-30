@@ -32,7 +32,7 @@ const (
 	DefaultQueryInstruct = "Retrieve images or text relevant to the user's query."
 )
 
-// Client 是百炼上的一个模型。它嵌入 openai.Client，兼容接口上的对话、图片、语音等照常可用；Embed 和 Rerank 改用原生接口，
+// Client 是百炼上的一个模型。它嵌入 openai.Client，兼容接口上的对话、图片、语音等照常可用；Embed 和 Rerank 使用原生接口，
 // Decide 使用 System One 格式。
 //
 // Embed 需要多模态向量模型，例如 qwen3-vl-embedding、qwen2.5-vl-embedding、tongyi-embedding-vision-plus、

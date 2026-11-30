@@ -11,7 +11,7 @@ export interface ImageLightboxProps {
   src: string | null
   /** 图片标题或原始文件名，显示在底部并用于下载文件名。 */
   filename?: string
-  /** 自定义外链打开回调（如宿主桥接）；传入时“打开原图”和“下载”改为调用它。 */
+  /** 自定义外链打开回调（如宿主桥接）；传入时“打开原图”和“下载”调用该回调。 */
   onOpenUrl?: (url: string) => void
   /** 关闭灯箱。 */
   onClose: () => void

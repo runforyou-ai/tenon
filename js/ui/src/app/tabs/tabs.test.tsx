@@ -32,7 +32,7 @@ describe("paneRouter / takeSnapshot", () => {
     const proxiedUsers = paneRouter(router, usersKey, () => usersSnapshot)
     expect(proxiedUsers.stores.location.get().pathname).toBe("/users")
 
-    // 跳转到 /posts 后，原 /users 标签处于隐藏态，应继续读取它的冻结快照而非真实路由状态。
+    // 跳转到 /posts 后，隐藏的 /users 标签继续读取它的冻结快照。
     router.history.push("/posts")
     await router.load()
     expect(router.stores.location.get().pathname).toBe("/posts")

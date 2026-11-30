@@ -63,7 +63,7 @@ startTransition(() => {
 ```
 
 - `client_token` 只能写入 RUM 与前端日志数据，属于公开客户端令牌，经页面 `<meta>` 下发后随配置即时生效，无需重新编译前端。
-- SDK 自动捕获未捕获的异常、未处理的 Promise 拒绝、`console.error` 和失败的请求。不再自己监听 `window` 的 `error`，否则同一个错误报告两次。
+- SDK 自动捕获未捕获的异常、未处理的 Promise 拒绝、`console.error` 和失败的请求，无需再手动监听 `window` 的 `error` 事件以免重复上报。
 
 <a id="route-errors"></a>
 ## 用 `createApp` 的 `onError` 报告页面错误

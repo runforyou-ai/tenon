@@ -108,7 +108,7 @@ func (tx Tx) savepoint(ctx context.Context, opts *sql.TxOptions, fn func(ctx con
 	mark := len(h.fns)
 	h.mu.Unlock()
 	s := &scope{hooks: h}
-	// Bun 把外层事务的 ctx 传给保存点的回调，这里改为调用方的 ctx。
+	// 将调用方的 ctx 传给保存点回调（覆盖 Bun 默认传入的外层事务 ctx）。
 	err := tx.Tx.RunInTx(ctx, nil, func(_ context.Context, sp bun.Tx) error {
 		return fn(ctx, Tx{Tx: sp, scope: s})
 	})

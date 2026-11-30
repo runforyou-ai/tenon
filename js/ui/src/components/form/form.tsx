@@ -23,7 +23,7 @@ export interface SchemaFormOptions<T> {
  * useSchemaForm 返回的表单：@mantine/form 的表单，加上两项。
  *
  * 出错的字段在表单中没有输入框时（例如值中多了 schema 不允许的字段），错误显示不出来，提交又被拦下，看起来是按钮没有反应。
- * 表单记下哪些字段用 getInputProps 渲染了输入框，这类错误改为显示在表单上方。
+ * 表单记下哪些字段用 getInputProps 渲染了输入框，无对应输入框的字段错误显示在表单上方。
  */
 // biome-ignore lint/suspicious/noExplicitAny: 与 @mantine/form 的 useForm 相同的约束
 export type SchemaForm<T extends Record<string, any>> = UseFormReturnType<T> & {

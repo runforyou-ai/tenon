@@ -94,7 +94,7 @@ export interface UnsavedChanges {
  * 有未保存的修改（dirty 为 true）时：在应用内离开页面前询问，刷新或关闭浏览器时由浏览器提示。
  * dirty 来自表单，例如 @mantine/form 的 form.isDirty()。
  *
- * 页面在标签中时（见 TabsOutlet），切换标签会保留页面的状态，所以不询问；改为登记这个标签有未保存的修改，
+ * 页面在标签中时（见 TabsOutlet），切换标签会保留页面状态并登记该标签有未保存的修改，
  * 在关闭、刷新这个标签，以及 confirmDiscard（退出登录、切换租户）时询问。
  *
  *   const unsaved = useUnsavedChanges(form.isDirty())

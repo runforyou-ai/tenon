@@ -719,8 +719,8 @@ func TestRelayDoesNotWaitForFullBatch(t *testing.T) {
 		defer mu.Unlock()
 		return warm
 	})
-	// 8 个发布方各自每 4ms 提交一个任务：合计约每 0.5ms 一个，远小于攒批的等待；
-	// 200ms 内约 400 个，不到一批的上限，旧的实现要等发布结束、出现空闲才发出。
+	// 8 个发布方各自每 4ms 提交一个任务：合计约每 0.5ms 一个，远小于攒批等待时长；
+	// 200ms 内约 400 个（未达批量上限），验证转发在发布结束前就开始发出首批任务。
 	begin := time.Now()
 	var wg sync.WaitGroup
 	for g := range 8 {

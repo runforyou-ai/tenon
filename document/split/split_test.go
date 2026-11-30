@@ -725,7 +725,7 @@ func FuzzSplit(f *testing.F) {
 			opts.MaxSize = opts.Size + int(extra%100)
 		}
 		s := mustNew(t, opts)
-		// 内存分配与输入成线性：正常的文档每字节分配几十到几百字节，病态输入曾经超过十万。
+		// 内存分配与输入长度成线性（上限为每字节 1024 B 加 1 MiB 固定开销）。
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		chunks := s.Split(text)

@@ -34,7 +34,7 @@ func TestWatchersAndBuilds(t *testing.T) {
 	if got := d.watchers(); !slices.EqualFunc(got, want, same) {
 		t.Errorf("watchers = %q", got)
 	}
-	// 停止后不再构建前端：SSR 可执行文件由 go tool tenon build 编译。
+	// builds 只包含自定义工具的构建命令；前端与 SSR 可执行文件由 go tool tenon build 编译。
 	wantBuilds := []watcher{
 		{".", []string{"esbuild"}, nil},
 	}

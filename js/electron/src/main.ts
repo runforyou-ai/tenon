@@ -116,7 +116,7 @@ export function createHost(options: HostOptions): Host {
       method: req.method,
       headers: requestHeaders(req.headers, token, appVersion()),
       redirect: "manual",
-      bypassCustomProtocolHandlers: true, // 服务器的 https 请求不再经过宿主自己的处理器
+      bypassCustomProtocolHandlers: true, // 发往服务器的 https 请求绕过宿主自定义协议处理器
     }
     if (req.body) {
       init.body = req.body

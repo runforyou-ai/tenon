@@ -12,7 +12,7 @@ Tenon 只接入它自己的这些内容。Go、Mantine、TanStack 等依赖给 A
 项目根目录的 `AGENTS.md` 是给助手的项目说明，五个助手都读它，要提交到代码仓库。它分成两部分：
 
 - **项目部分**：`tenon init` 写出初稿（项目名称、常用命令、目录），之后归项目自己维护，用来补充业务背景和项目特有的规则；
-- **框架托管区块**（`<!-- tenon:begin -->` 到 `<!-- tenon:end -->`）：框架文档查询、提交前检查、测试和代码约定，由 `bun run agents` 按 `go.mod` 中的框架版本自动同步，不要手改。已有项目首次升级运行 `bun run agents` 时会在文件末尾追加托管区块，删掉上方重复的旧约定后提交即可。
+- **框架托管区块**（`<!-- tenon:begin -->` 到 `<!-- tenon:end -->`）：框架文档查询、提交前检查、测试和代码约定，由 `bun run agents` 按 `go.mod` 中的框架版本自动同步，不要手改。文件尚未包含托管区块时，`bun run agents` 将其追加在末尾。
 
 <a id="framework-docs"></a>
 ## 框架的文档：`tenon/docs`
@@ -102,7 +102,7 @@ bun run agents   # 即 go tool tenon agents
 | Claude Code | `claude` | `.claude/skills` | `.mcp.json` | 是 |
 | Codex | `codex` | `.agents/skills` | `.codex/config.toml` | 是 |
 | Cursor | `cursor` | 读 `.claude/skills` 和 `.agents/skills` | `.cursor/mcp.json` | 是 |
-| Antigravity（取代 Gemini CLI） | `antigravity` | `.agents/skills` | `.agents/mcp_config.json` | 是 |
+| Antigravity | `antigravity` | `.agents/skills` | `.agents/mcp_config.json` | 是 |
 | GitHub Copilot（VS Code） | `copilot` | `.github/skills` | `.vscode/mcp.json` | 否 |
 
 生成项目时用 `--agents` 选择，例如 `init todo --agents claude,copilot`；`none` 表示都不接入，`AGENTS.md` 和 `tenon/docs` 照样生成。与默认不同时选择写进 `tenon.json` 的 `agents.targets`（空数组表示都不接入）。已有的项目改这个字段，再运行 `bun run agents`；去掉的助手的配置和技能目录留在原处，不再更新。

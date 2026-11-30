@@ -49,7 +49,7 @@ stack.MustAdd("nats", func(context.Context) error {
 - NATS 不可达时 `Connect` 返回错误，进程在启动时失败。
 - 连接断开后一直重连，每 10 秒探测一次连接。断开、重连和异步错误记在 `component=nats` 的日志中。
 - 组件都不关闭连接，由 `stack` 在所有部分停止之后关闭。
-- 用 `natsx.Connect`，不用 `nats.Connect`：后者默认重连 60 次后放弃，之后广播再也收不到消息；也不能加 `nats.NoEcho()`，广播的发布者要收到自己的消息。
+- 连接 NATS 时使用 `natsx.Connect`（保持无限重连与回显），避免默认 60 次重连后放弃或 `nats.NoEcho()` 导致广播发布者收不到自身消息。
 
 <a id="using-with-components"></a>
 ## 传给队列、广播和在线成员

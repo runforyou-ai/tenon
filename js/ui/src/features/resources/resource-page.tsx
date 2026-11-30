@@ -730,7 +730,7 @@ export function useResourceForm<T extends Record<string, any>>(
   })
   const { save } = useResourceMutations(model)
   const [error, setError] = useState<ErrorInfo>()
-  // 离开页面时询问是否放弃（在标签中时改为标记这个标签有未保存的修改）。
+  // 离开页面时询问是否放弃（在标签中时标记该标签有未保存的修改）。
   const unsaved = useUnsavedChanges(form.isDirty(), { confirm: discard })
   ctx.dirty.current = () => form.isDirty()
   useEffect(() => () => unsaved.release(), [unsaved])

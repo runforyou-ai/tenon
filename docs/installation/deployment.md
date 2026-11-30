@@ -66,7 +66,7 @@ hosts:
 <a id="multi-host-roles"></a>
 ### 按服务器拆分角色：`roles`
 
-遵循“一台服务器运行一个项目的一个进程”原则：单机或同构多机在 `target.yaml` 中写 `hosts`（运行完整 `serve`）；按服务器拆分进程时改用 `roles`，每台主机只属于一个角色：
+遵循“一台服务器运行一个项目的一个进程”原则：单机或同构多机在 `target.yaml` 中写 `hosts`（运行完整 `serve`）；按服务器拆分进程时写 `roles`，每台主机只属于一个角色：
 
 ```yaml
 # deploy/targets/prod/target.yaml

@@ -97,7 +97,7 @@ export const Route = createFileRoute("/_app/orders")({
 <a id="page-tabs"></a>
 ### 用 `Page` 的 `tabs` 分页内标签
 
-内容多的页面用 `tabs` 分成几个页内标签，在标题区下面切换，不把几块内容上下平铺：
+内容多的页面用 `tabs` 分成几个页内标签，在标题区下面切换：
 
 ```tsx
 <Page

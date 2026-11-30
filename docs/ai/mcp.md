@@ -242,7 +242,7 @@ router.Handle("/ops/mcp", mcpx.Handler(opsSrv, mcpx.HandlerOptions{
 | `DB` | `ops_db_tables`、`ops_db_query` | 强制单条只读 SQL、`BEGIN READ ONLY` + `statement_timeout`（3s）+ `lock_timeout`（500ms）+ 结束回滚、行数与列长截断、常见敏感列脱敏 |
 | `QueueDB` / `QueueAdmin` | `ops_queue_status`、`ops_queue_failed` | 只读 `queue_outbox`、`queue_failed_jobs` 与 JetStream 状态 |
 | `Schedule` | `ops_schedule_status` | 只读 `schedule.Store.States` |
-| `Redis` | `ops_redis_info`、`ops_redis_scan`、`ops_redis_get` | 仅限次 `SCAN`（不用 `KEYS *`），自动脱敏敏感键名 |
+| `Redis` | `ops_redis_info`、`ops_redis_scan`、`ops_redis_get` | 仅限次 `SCAN`，自动脱敏敏感键名 |
 | `NATS` | `ops_nats_status` | 只读 NATS 连接与 JetStream stream/consumer 概览 |
 
 - **只读数据库角色**：在 PostgreSQL 中用两行 SQL 创建通用只读角色（后续新迁移的表自动可读）：

@@ -19,7 +19,7 @@ import (
 )
 
 // Client 是提供 System One 接口的一个决策模型。它嵌入 openai.Client，同一个地址上的其他 OpenAI 兼容接口照常可用，
-// 只有 Decide 改用 System One 格式。
+// Decide 使用 System One 格式。
 type Client struct {
 	*openai.Client
 }
@@ -55,7 +55,7 @@ func New(cfg ai.ModelConfig, opts ...Option) *Client {
 	return &Client{openai.New(cfg, o.openaiOpts...)}
 }
 
-// Wrap 让 c 的 Decide 改用 System One 格式。
+// Wrap 返回包装 c 的客户端，使 Decide 使用 System One 格式。
 func Wrap(c *openai.Client) *Client { return &Client{c} }
 
 // answer 是接口返回的一个问题的答案。

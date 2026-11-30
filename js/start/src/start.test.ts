@@ -117,7 +117,7 @@ describe("vite", () => {
     expect(spa.prerender?.headers).toEqual(headers)
     const ssr = vite.startOptions(true, ["/"]).prerender?.filter as (page: { path: string }) => boolean
     expect(["/", "/docs"].map((path) => ssr({ path }))).toEqual([true, false])
-    // 只在浏览器中渲染的前端同样可以预渲染首页 /：外壳改用独立查询参数，避免与首页在预渲染队列中冲突。
+    // 只在浏览器中渲染的前端同样可以预渲染首页 /：外壳使用独立查询参数，避免与首页在预渲染队列中冲突。
     const staticSite = vite.startOptions(false, ["/", "/docs"])
     expect(staticSite.spa).toEqual({ enabled: true, maskPath: "/?__tenon_shell=1", prerender: { headers } })
     const staticFilter = staticSite.prerender?.filter as (page: { path: string }) => boolean
