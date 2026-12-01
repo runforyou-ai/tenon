@@ -22,10 +22,10 @@ describe("PaneBody", () => {
     expect(busy).toContain("mantine-Loader-root")
   })
 
-  it("支持传入 ref 并配合 InfiniteSentinel 正常渲染", () => {
+  it("支持传入 ref 与 resetScrollKey 并配合 InfiniteSentinel 正常渲染", () => {
     const ref = createRef<HTMLDivElement>()
     const html = render(
-      <PaneBody ref={ref}>
+      <PaneBody ref={ref} resetScrollKey="all:open">
         <div>列表</div>
         <InfiniteSentinel
           query={{ hasNextPage: true, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => {} }}
@@ -34,7 +34,7 @@ describe("PaneBody", () => {
     )
     expect(html).toContain("tn-pane-body")
     expect(html).toContain("列表")
-    expect(html).toContain("min-height:1px")
+    expect(html).toContain("tn-infinite-sentinel")
   })
 })
 

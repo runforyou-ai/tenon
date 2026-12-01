@@ -29,6 +29,7 @@ const CORE_SELECTORS = [
   ".tn-status-dot-mark",
   ".tn-loading-stage",
   ".tn-loading-overlay",
+  ".tn-infinite-sentinel",
   ".tn-brand",
 ]
 

@@ -13,6 +13,7 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -334,21 +335,40 @@ export function PaneToolbar({ gap = 8, className, style, children }: PaneToolbar
   )
 }
 
+// 浏览器中在绘制前同步重置滚动位置，服务端渲染回退为 useEffect。
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect
+
 /** PaneBody 的选项。 */
 export interface PaneBodyProps {
   /** 是否在当前可见视口内叠加轻磨砂加载覆层与居中转圈。 */
   loading?: boolean
   /** 指向滚动容器元素的引用。 */
   ref?: Ref<HTMLDivElement>
+  /** 分类、筛选或排序的标识键：该值变化时在绘制前自动将纵向滚动条重置到顶部。 */
+  resetScrollKey?: unknown
   className?: string
   style?: CSSProperties
   children: ReactNode
 }
 
 /** 面板主滚动区：占据顶栏与工具条之外的剩余高度并独立纵向滚动，同时向子树提供滚动容器上下文；传入 loading 时在可见视口中央显示加载覆层。 */
-export function PaneBody({ loading, ref, className, style, children }: PaneBodyProps): ReactNode {
+export function PaneBody({ loading, ref, resetScrollKey, className, style, children }: PaneBodyProps): ReactNode {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
-  const mergedRef = useMergedRef(setContainer, ref)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const setBodyNode = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node
+    setContainer(node)
+  }, [])
+  const mergedRef = useMergedRef(setBodyNode, ref)
+  const prevResetKey = useRef(resetScrollKey)
+
+  useIsomorphicLayoutEffect(() => {
+    if (Object.is(prevResetKey.current, resetScrollKey)) return
+    prevResetKey.current = resetScrollKey
+    const node = containerRef.current
+    if (node) node.scrollTop = 0
+  }, [resetScrollKey])
+
   const body = (
     <Box ref={mergedRef} className={className ? `tn-pane-body ${className}` : "tn-pane-body"} style={style}>
       <ScrollContainerProvider container={container}>{children}</ScrollContainerProvider>

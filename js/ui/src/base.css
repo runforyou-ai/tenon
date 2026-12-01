@@ -1200,3 +1200,54 @@ fieldset:disabled .tn-active:active {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+
+/* 无限滚动底部哨兵：关闭浏览器滚动锚定，底部加载与重试状态以高度与透明度平滑展开。 */
+.tn-infinite-sentinel {
+  min-height: 1px;
+  overflow-anchor: none;
+}
+
+.tn-infinite-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+.tn-infinite-panel[data-visible] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.tn-infinite-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 无限滚动追加页条目的柔和淡入上浮入场动效，首屏直出条目不加该标记。 */
+@keyframes tn-infinite-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-tn-infinite-appended] {
+  animation: tn-infinite-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tn-infinite-panel {
+    transition: none;
+  }
+
+  [data-tn-infinite-appended] {
+    animation: none;
+  }
+}

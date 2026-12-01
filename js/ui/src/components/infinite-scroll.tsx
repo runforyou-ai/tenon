@@ -13,9 +13,10 @@ import {
   useState,
 } from "react"
 import { useText } from "../i18n/i18n"
+import { useDelayedLoading } from "./loading"
 
 /** 默认提前触发下一页加载的底部预留像素距离。 */
-export const DEFAULT_INFINITE_ROOT_MARGIN = 240
+export const DEFAULT_INFINITE_ROOT_MARGIN = 480
 
 // undefined 表示不在 ScrollContainerProvider 内，null 表示容器元素尚未挂载。
 const ScrollContainerContext = createContext<HTMLElement | null | undefined>(undefined)
@@ -229,9 +230,11 @@ export function useInfiniteScroll({
 export interface InfiniteSentinelProps {
   query: InfinitePageQuery // useInfiniteQuery 返回的分页查询对象
   root?: HTMLElement | null | RefObject<HTMLElement | null> // 显式指定滚动容器，传 null 时使用视口
-  rootMargin?: number | string // 提前触发加载的底部边距（像素数或 CSS margin 字符串），默认 240
+  rootMargin?: number | string // 提前触发加载的底部边距（像素数或 CSS margin 字符串），默认 480
   disabled?: boolean // 是否暂停触发自动加载
   watchKey?: unknown // 列表变更信号（如条数），变化时复查是否仍未铺满可视区
+  loadingDelayMs?: number // 进入底部加载态前的等待毫秒数，默认 150；传 0 时立即展示
+  loadingMinMs?: number // 底部加载态展示后的最短停留毫秒数，默认 200
   errorLabel?: ReactNode // 下一页加载失败时的提示文案
   retryLabel?: ReactNode // 下一页加载失败时的重试按钮文案
   endMessage?: ReactNode // 没有更多数据时在底部展示的提示
@@ -241,7 +244,7 @@ export interface InfiniteSentinelProps {
 
 /**
  * 游标分页列表底部哨兵组件：自动绑定所在的 PaneBody（或最近滚动容器），
- * 在接近底部时提前加载下一页，并在加载中展示转圈、翻页失败时展示局部重试按钮。
+ * 在接近底部时提前加载下一页，并在加载中展示延迟防闪烁转圈、翻页失败时展示局部重试按钮。
  */
 export function InfiniteSentinel({
   query,
@@ -249,6 +252,8 @@ export function InfiniteSentinel({
   rootMargin,
   disabled = false,
   watchKey,
+  loadingDelayMs,
+  loadingMinMs,
   errorLabel,
   retryLabel,
   endMessage,
@@ -266,43 +271,53 @@ export function InfiniteSentinel({
     rootMargin,
     watchKey,
   })
+  const delayedLoading = useDelayedLoading(query.isFetchingNextPage, {
+    delayMs: loadingDelayMs,
+    minMs: loadingMinMs,
+  })
 
-  const showEnd = !query.hasNextPage && Boolean(endMessage)
-  const hasContent = query.isFetchingNextPage || fetchError || showEnd
+  const showLoading = loadingDelayMs === 0 ? query.isFetchingNextPage : delayedLoading
+  const showError = !showLoading && fetchError
+  const showEnd = !showLoading && !showError && !query.hasNextPage && Boolean(endMessage)
+  const hasContent = showLoading || showError || showEnd
 
   return (
     <Box
       ref={sentinelRef}
-      className={className}
-      style={{ minHeight: 1, ...style }}
+      className={className ? `tn-infinite-sentinel ${className}` : "tn-infinite-sentinel"}
+      style={style}
       aria-hidden={!hasContent || undefined}
     >
-      {query.isFetchingNextPage ? (
-        <Center p="sm">
-          <Loader size="xs" />
-        </Center>
-      ) : fetchError ? (
-        <Center p="sm">
-          <Group gap="xs" wrap="nowrap">
-            <Text size="xs" c="dimmed">
-              {errorLabel ?? t("tenon.common.load_failed")}
-            </Text>
-            <Button size="compact-xs" variant="light" onClick={() => void query.fetchNextPage()}>
-              {retryLabel ?? t("tenon.common.retry")}
-            </Button>
-          </Group>
-        </Center>
-      ) : showEnd ? (
-        <Center p="sm">
-          {typeof endMessage === "string" ? (
-            <Text size="xs" c="dimmed">
-              {endMessage}
-            </Text>
-          ) : (
-            endMessage
-          )}
-        </Center>
-      ) : null}
+      <div className="tn-infinite-panel" data-visible={hasContent || undefined}>
+        <div className="tn-infinite-panel-inner">
+          {showLoading ? (
+            <Center p="sm">
+              <Loader size="xs" />
+            </Center>
+          ) : showError ? (
+            <Center p="sm">
+              <Group gap="xs" wrap="nowrap">
+                <Text size="xs" c="dimmed">
+                  {errorLabel ?? t("tenon.common.load_failed")}
+                </Text>
+                <Button size="compact-xs" variant="light" onClick={() => void query.fetchNextPage()}>
+                  {retryLabel ?? t("tenon.common.retry")}
+                </Button>
+              </Group>
+            </Center>
+          ) : showEnd ? (
+            <Center p="sm">
+              {typeof endMessage === "string" ? (
+                <Text size="xs" c="dimmed">
+                  {endMessage}
+                </Text>
+              ) : (
+                endMessage
+              )}
+            </Center>
+          ) : null}
+        </div>
+      </div>
     </Box>
   )
 }
