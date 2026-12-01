@@ -38,6 +38,7 @@ export const en = {
   "tenon.common.delete": "Delete",
   "tenon.common.edit": "Edit",
   "tenon.common.expand": "Expand",
+  "tenon.common.load_failed": "Couldn't load",
   "tenon.common.load_more": "Load more",
   "tenon.common.loading": "Loading…",
   "tenon.common.more": "More",

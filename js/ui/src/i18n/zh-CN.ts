@@ -36,6 +36,7 @@ export const zhCN = {
   "tenon.common.delete": "删除",
   "tenon.common.edit": "编辑",
   "tenon.common.expand": "展开",
+  "tenon.common.load_failed": "加载失败",
   "tenon.common.load_more": "加载更多",
   "tenon.common.loading": "加载中…",
   "tenon.common.more": "更多",

@@ -1,7 +1,8 @@
 import { MantineProvider } from "@mantine/core"
-import type { ReactNode } from "react"
+import { createRef, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { InfiniteSentinel } from "../components/infinite-scroll"
 import { AsidePane, PaneBody } from "./pane"
 
 function render(node: ReactNode): string {
@@ -19,6 +20,21 @@ describe("PaneBody", () => {
     expect(busy).toContain('data-loading-active="true"')
     expect(busy).toContain('aria-busy="true"')
     expect(busy).toContain("mantine-Loader-root")
+  })
+
+  it("支持传入 ref 并配合 InfiniteSentinel 正常渲染", () => {
+    const ref = createRef<HTMLDivElement>()
+    const html = render(
+      <PaneBody ref={ref}>
+        <div>列表</div>
+        <InfiniteSentinel
+          query={{ hasNextPage: true, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => {} }}
+        />
+      </PaneBody>,
+    )
+    expect(html).toContain("tn-pane-body")
+    expect(html).toContain("列表")
+    expect(html).toContain("min-height:1px")
   })
 })
 

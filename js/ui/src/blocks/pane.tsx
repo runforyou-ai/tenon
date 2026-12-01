@@ -3,13 +3,14 @@
 // 独立纵向滚动的正文区（PaneBody）以及支持鼠标拖拽、键盘微调和按账号持久化的栏宽调节（resizable）。
 
 import { ActionIcon, Box, Drawer, Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core"
-import { useMediaQuery } from "@mantine/hooks"
+import { useMediaQuery, useMergedRef } from "@mantine/hooks"
 import { IconChevronLeft, IconLayoutSidebarLeftExpand, IconX } from "@tabler/icons-react"
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type Ref,
   useCallback,
   useEffect,
   useRef,
@@ -17,6 +18,7 @@ import {
 } from "react"
 import { useOptionalApp, useSessionAccount } from "../app/app"
 import { useCollapseNav, useNavControl } from "../app/layout"
+import { ScrollContainerProvider } from "../components/infinite-scroll"
 import { LoadingOverlay } from "../components/loading"
 import { useText } from "../i18n/i18n"
 
@@ -336,16 +338,20 @@ export function PaneToolbar({ gap = 8, className, style, children }: PaneToolbar
 export interface PaneBodyProps {
   /** 是否在当前可见视口内叠加轻磨砂加载覆层与居中转圈。 */
   loading?: boolean
+  /** 指向滚动容器元素的引用。 */
+  ref?: Ref<HTMLDivElement>
   className?: string
   style?: CSSProperties
   children: ReactNode
 }
 
-/** 面板主滚动区：占据顶栏与工具条之外的剩余高度并独立纵向滚动；传入 loading 时在可见视口中央显示加载覆层。 */
-export function PaneBody({ loading, className, style, children }: PaneBodyProps): ReactNode {
+/** 面板主滚动区：占据顶栏与工具条之外的剩余高度并独立纵向滚动，同时向子树提供滚动容器上下文；传入 loading 时在可见视口中央显示加载覆层。 */
+export function PaneBody({ loading, ref, className, style, children }: PaneBodyProps): ReactNode {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
+  const mergedRef = useMergedRef(setContainer, ref)
   const body = (
-    <Box className={className ? `tn-pane-body ${className}` : "tn-pane-body"} style={style}>
-      {children}
+    <Box ref={mergedRef} className={className ? `tn-pane-body ${className}` : "tn-pane-body"} style={style}>
+      <ScrollContainerProvider container={container}>{children}</ScrollContainerProvider>
     </Box>
   )
   if (loading === undefined) return body

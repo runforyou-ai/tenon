@@ -35,6 +35,42 @@ function Orders() {
 - 游标分页的游标不放进地址，“加载更多”用 TanStack Query 的 `useInfiniteQuery`，`getNextPageParam` 取响应的 `next_cursor`。
 - 列表接入[已保存视图](../features/saved-views.md)时，用 `useSavedView(savedConfig, currentConfig)` 对比当前筛选条件与已保存配置是否偏离（`dirty`），驱动“保存更改 / 另存为 / 重置”；`sameViewConfig` 可用于直接比较两份配置（忽略对象键顺序与 `undefined` 字段）。
 
+<a id="infinite-scroll"></a>
+### 用 `InfiniteSentinel` 做游标分页滚动加载
+
+使用 `useInfiniteQuery` 渲染分栏滚动列表时，把 `InfiniteSentinel` 放在列表末尾，自动处理触底预加载、亚像素误差兼容与局部失败重试：
+
+```tsx
+import { useInfiniteQuery } from "@tanstack/react-query"
+import { InfiniteSentinel, PaneBody } from "@tenon/ui"
+import { api } from "../../api" // src/api.ts
+
+function ConversationPane() {
+  const list = useInfiniteQuery({
+    queryKey: ["conversations"],
+    queryFn: ({ pageParam }) => api.conversation.list({ cursor: pageParam || undefined, per_page: 50 }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next_cursor,
+  })
+  const items = (list.data?.pages ?? []).flatMap((p) => p.items)
+
+  return (
+    <PaneBody>
+      {items.length === 0 && list.isError ? (
+        <RetryView onRetry={() => void list.refetch()} />
+      ) : (
+        items.map((item) => <ConversationRow key={item.id} item={item} />)
+      )}
+      <InfiniteSentinel query={list} watchKey={items.length} />
+    </PaneBody>
+  )
+}
+```
+
+- `InfiniteSentinel` 自动绑定所在 [`PaneBody`](layout.md#panes)（或最近的纵向滚动祖先），在距底 `240px`（可通过 `rootMargin` 调整）时提前加载下一页；自定义滚动容器时通过 `root` 指定，传 `null` 时使用浏览器视口。
+- 翻页过程中请求失败时，`InfiniteSentinel` 在列表底部展示错误提示与重试按钮并暂停自动触发；列表整栏错误空态仅在首屏无数据时展示（`items.length === 0 && list.isError`）。
+- 列表初始页未铺满可视区时，`InfiniteSentinel` 会自动续拉下一页直到填满视口或无更多数据；需要自定义底部加载或失败界面时改用 `useInfiniteScroll`。
+
 <a id="data-table"></a>
 ## 用 `DataTable` 显示表格
 
