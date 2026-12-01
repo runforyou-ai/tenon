@@ -52,7 +52,6 @@ function ConversationPane({ filterKey }: { filterKey: string }) {
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor,
   })
-  const firstPageIds = new Set((list.data?.pages[0]?.items ?? []).map((item) => item.id))
   const items = (list.data?.pages ?? []).flatMap((p) => p.items)
 
   return (
@@ -60,7 +59,7 @@ function ConversationPane({ filterKey }: { filterKey: string }) {
       {items.length === 0 && list.isError ? (
         <RetryView onRetry={() => void list.refetch()} />
       ) : (
-        items.map((item) => <ConversationRow key={item.id} item={item} data-tn-infinite-appended={!firstPageIds.has(item.id) || undefined} />)
+        items.map((item) => <ConversationRow key={item.id} item={item} />)
       )}
       <InfiniteSentinel query={list} watchKey={items.length} />
     </PaneBody>
@@ -68,10 +67,9 @@ function ConversationPane({ filterKey }: { filterKey: string }) {
 }
 ```
 
-- `InfiniteSentinel` 自动绑定所在 [`PaneBody`](layout.md#panes)（或最近的纵向滚动祖先），在距底 `480px`（可通过 `rootMargin` 调整）时提前静默预加载下一页；自定义滚动容器时通过 `root` 指定，传 `null` 时使用浏览器视口。
-- 加载下一页超过 `150ms`（`loadingDelayMs`）时平滑展开底部加载圈并保底停留 `200ms`（`loadingMinMs`）；快请求直接出结果并省略底部高度跳动。
-- 追加页条目加上 `data-tn-infinite-appended` 属性即可启用柔和的淡入上浮入场动效（第一页直出条目留空以保持切页干脆），系统开启减少动态效果时自动停用。
-- 翻页过程中请求失败时，`InfiniteSentinel` 在列表底部展示错误提示与重试按钮并暂停自动触发；列表整栏错误空态仅在首屏无数据时展示（`items.length === 0 && list.isError`）。
+- `InfiniteSentinel` 自动绑定所在 [`PaneBody`](layout.md#panes)（或最近的纵向滚动祖先），在距底 `80px`（可通过 `rootMargin` 调整）时触发下一页加载；自定义滚动容器时通过 `root` 指定，传 `null` 时使用浏览器视口。
+- 只要还有下一页（`hasNextPage`）或正在请求（`isFetchingNextPage`），底部即渲染固定 `44px` 高度的显式加载行（`Loader` 与 `loadingLabel`，默认“加载中…”），列表追加后高度保持稳定。
+- 翻页过程中请求失败时，`InfiniteSentinel` 在底部同一高度行中展示错误提示与重试按钮并暂停自动触发；列表整栏错误空态仅在首屏无数据时展示（`items.length === 0 && list.isError`）。
 - 列表初始页未铺满可视区时，`InfiniteSentinel` 会自动续拉下一页直到填满视口或无更多数据；需要自定义底部加载或失败界面时改用 `useInfiniteScroll`。
 
 <a id="data-table"></a>
