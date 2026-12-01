@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createUiTheme, type Preset } from "./theme"
+import { createUiTheme, type Preset, uiCssVariablesResolver } from "./theme"
 
 const PRESETS: Preset[] = ["compact", "comfortable", "spacious"]
 
@@ -29,6 +29,29 @@ describe("主题组件默认配置", () => {
     for (const preset of PRESETS) {
       const theme = createUiTheme({ preset })
       expect(theme.activeClassName).toBe("tn-active")
+    }
+  })
+
+  it("按预设注入控件基准高度并补齐表单组件默认尺寸", () => {
+    const expectedHeight: Record<Preset, string> = {
+      compact: "32px",
+      comfortable: "36px",
+      spacious: "42px",
+    }
+
+    for (const preset of PRESETS) {
+      const theme = createUiTheme({ preset })
+      const resolved = uiCssVariablesResolver(theme as never)
+      expect(resolved.variables["--tn-control-height"]).toBe(expectedHeight[preset])
+
+      const controlSize = preset === "spacious" ? "md" : "sm"
+      const checkSize = controlSize === "md" ? "sm" : "xs"
+      const components = theme.components ?? {}
+      expect(components.TagsInput?.defaultProps).toMatchObject({ size: controlSize })
+      expect(components.ColorInput?.defaultProps).toMatchObject({ size: controlSize })
+      expect(components.Autocomplete?.defaultProps).toMatchObject({ size: controlSize })
+      expect(components.DateInput?.defaultProps).toMatchObject({ size: controlSize })
+      expect(components.Radio?.defaultProps).toMatchObject({ size: checkSize })
     }
   })
 })

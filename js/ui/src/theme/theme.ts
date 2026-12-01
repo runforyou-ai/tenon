@@ -173,9 +173,17 @@ const lightTextColors: readonly PrimaryColor[] = [
   "sky-blue",
 ]
 
-/** uiCssVariablesResolver 在亮色模式下校准高亮度预设色的文本语义变量，确保白底对比度。 */
-export const uiCssVariablesResolver: CSSVariablesResolver = () => ({
-  variables: {},
+const controlHeights: Record<Preset, string> = {
+  compact: "32px",
+  comfortable: "36px",
+  spacious: "42px",
+}
+
+/** uiCssVariablesResolver 注入当前预设的控件基准高度，并在亮色模式下校准高亮度预设色的文本语义变量。 */
+export const uiCssVariablesResolver: CSSVariablesResolver = (theme) => ({
+  variables: {
+    "--tn-control-height": controlHeights[layoutMetrics(theme).preset],
+  },
   light: Object.fromEntries(
     lightTextColors.map((name) => [`--mantine-color-${name}-text`, `var(--mantine-color-${name}-9)`]),
   ),
@@ -207,8 +215,13 @@ function base(m: LayoutMetrics): MantineThemeOverride {
       Textarea: { defaultProps: { size } },
       Select: { defaultProps: { size } },
       MultiSelect: { defaultProps: { size } },
+      TagsInput: { defaultProps: { size } },
+      ColorInput: { defaultProps: { size } },
+      Autocomplete: { defaultProps: { size } },
+      DateInput: { defaultProps: { size } },
       Checkbox: { defaultProps: { size: size === "md" ? "sm" : "xs" } },
       Switch: { defaultProps: { size: size === "md" ? "sm" : "xs" } },
+      Radio: { defaultProps: { size: size === "md" ? "sm" : "xs" } },
       SegmentedControl: {
         defaultProps: {
           size,

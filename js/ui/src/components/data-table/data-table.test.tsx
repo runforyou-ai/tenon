@@ -2,6 +2,7 @@ import { MantineProvider } from "@mantine/core"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { themes } from "../../theme/theme"
 import { type Column, DataTable } from "./data-table"
 
 interface Row {
@@ -44,5 +45,14 @@ describe("DataTable", () => {
     const withoutStore = render(<DataTable records={rows} columns={columns} resizable />)
     expect(withoutStore).toContain("mantine-datatable-header-resizable-handle")
     expect(withoutStore).not.toContain('aria-label="列设置"')
+
+    // 列设置按钮对齐 input-sm 高度，表格圆角在 compact 预设下跟随 defaultRadius。
+    const compactHtml = renderToStaticMarkup(
+      <MantineProvider theme={themes.compact}>
+        <DataTable records={rows} columns={columns} storeKey="orders" />
+      </MantineProvider>,
+    )
+    expect(compactHtml).toContain('data-size="input-sm"')
+    expect(compactHtml).toContain("--mantine-radius-sm")
   })
 })

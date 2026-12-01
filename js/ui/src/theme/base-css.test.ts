@@ -73,4 +73,17 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(baseCss).toContain("translate: 0 calc(0.0625rem * var(--mantine-scale));")
     expect(baseCss).toContain("fieldset:disabled .tn-active:active")
   })
+
+  it("页头、default 标签页与分段切换使用统一的高度和间距令牌", () => {
+    expect(baseCss).toContain("min-height: var(--tn-control-height, 36px);")
+    expect(baseCss).toContain('.mantine-Tabs-root[data-variant="default"][data-orientation="horizontal"]')
+    expect(baseCss).toContain("--tabs-list-gap: 20px;")
+    expect(baseCss).toContain("min-height: 38px;")
+    expect(baseCss).toContain("padding-inline: 2px;")
+    expect(baseCss).toContain(
+      '.mantine-Tabs-root[data-variant="default"] .mantine-Tabs-tabSection[data-position="right"]',
+    )
+    expect(baseCss).toContain("margin-inline-start: 6px;")
+    expect(baseCss).toContain("--sc-height: var(--tn-control-height, 36px);")
+  })
 })

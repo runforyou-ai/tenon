@@ -21,6 +21,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  useMantineTheme,
 } from "@mantine/core"
 import { IconDots, IconPlayerPause, IconPlayerPlay, IconRotateClockwise, IconTrash } from "@tabler/icons-react"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -37,6 +38,7 @@ import { TechLabel } from "../components/tech-label"
 import { type UiMessageId, useText } from "../i18n/i18n"
 import { formatFileSize } from "../theme/file-size"
 import { inTimeZone, useFormatDateTime, useTimeZone } from "../theme/format"
+import { layoutMetrics } from "../theme/theme"
 
 // ———————————————————————————— 接口 ————————————————————————————
 
@@ -473,6 +475,7 @@ function FailedJobs({
   const queryClient = useQueryClient()
   const formatDateTime = useFormatDateTime()
   const tr = useText()
+  const controlSize = layoutMetrics(useMantineTheme()).controlSize
   const list = useQuery({
     queryKey: ["tenon", "queue", "failed", topic, page, perPage],
     queryFn: () => api.failedList({ topic, page, per_page: perPage }),
@@ -683,7 +686,7 @@ function FailedJobs({
                 <Menu.Target>
                   <ActionIcon
                     variant="default"
-                    size={32}
+                    size={`input-${controlSize}`}
                     aria-label={tr("tenon.queue.more_bulk")}
                     disabled={count === 0 || acting}
                   >

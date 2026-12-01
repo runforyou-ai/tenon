@@ -1054,7 +1054,7 @@
   }
 
   & .mantine-SegmentedControl-root {
-    --sc-padding-sm: 4px 10px;
+    --sc-padding-sm: 0 10px;
   }
 }
 
@@ -1077,7 +1077,7 @@
   }
 
   & .mantine-SegmentedControl-root {
-    --sc-padding-sm: 3px 8px;
+    --sc-padding-sm: 0 8px;
   }
 }
 

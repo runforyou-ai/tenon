@@ -1,4 +1,5 @@
 import { ActionIcon, MantineProvider, Table } from "@mantine/core"
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -9,6 +10,7 @@ import { FormError } from "./form/form"
 import { FormSection } from "./form-section"
 import { ImageLightbox } from "./image-lightbox"
 import { MenuBadge } from "./menu-badge"
+import { Page } from "./page"
 import { RowActions } from "./row-actions"
 import { MetricStrip, StatDeltaBadge } from "./stat-card"
 import { StatusDot } from "./status-dot"
@@ -126,5 +128,33 @@ describe("UI base enhancement components", () => {
       </UIProvider>,
     )
     expect(lightbox).toContain("a.png")
+  })
+
+  it("renders PageTabs count badges with unified pill radius regardless of digit count", async () => {
+    const rootRoute = createRootRoute({
+      component: () => (
+        <Page
+          title="渠道"
+          breadcrumbs={false}
+          tabs={[
+            { value: "one", label: "个位数", count: 3, content: <div>one</div> },
+            { value: "many", label: "两位数", count: 12, content: <div>many</div> },
+          ]}
+        />
+      ),
+    })
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    })
+    await router.load()
+    const html = renderToStaticMarkup(
+      <UIProvider env="test">
+        <RouterProvider router={router} />
+      </UIProvider>,
+    )
+    expect(html).toContain("tn-page-tab-count")
+    expect(html).toContain('data-circle="true"')
+    expect(html).toContain("--badge-radius:var(--mantine-radius-xl)")
   })
 })

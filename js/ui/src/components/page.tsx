@@ -190,7 +190,14 @@ function PageTabs({ tabs, current }: { tabs: PageTab[]; current: string }): Reac
             value={t.value}
             rightSection={
               t.count ? (
-                <Badge size="sm" variant="light" color={t.alert ? "red" : "gray"} circle={t.count < 10}>
+                <Badge
+                  size="sm"
+                  radius="xl"
+                  variant="light"
+                  color={t.alert ? "red" : "gray"}
+                  circle={t.count < 10}
+                  className="tn-page-tab-count"
+                >
                   {t.count}
                 </Badge>
               ) : undefined

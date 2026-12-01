@@ -146,7 +146,8 @@ export function DataTable<T>(props: DataTableProps<T>): ReactNode {
   const { records, columns, list, selection, storeKey, resizable = false, toolbar, bulkActions } = props
   const app = useOptionalApp()
   const t = useText()
-  const m = layoutMetrics(useMantineTheme())
+  const theme = useMantineTheme()
+  const m = layoutMetrics(theme)
   const dense = m.preset === "compact"
   const key = keyOf(props.rowKey)
 
@@ -312,7 +313,7 @@ export function DataTable<T>(props: DataTableProps<T>): ReactNode {
         tableRef={table}
         className="tn-datatable"
         withTableBorder
-        borderRadius="md"
+        borderRadius={theme.defaultRadius}
         borderColor="var(--tn-border)"
         rowBorderColor="var(--tn-border)"
         highlightOnHover
@@ -370,7 +371,7 @@ interface ColumnSettingsProps<T> {
   toggles: { accessor: string; toggleable: boolean; toggled: boolean }[] // 每一列是否可以隐藏、是否显示
   onToggle(accessor: string, toggled: boolean): void // 勾选或取消一列
   onReset(): void // 恢复默认：显示的列（开启 resizable 时含列宽）回到代码中的设置
-  size: string // 按钮的尺寸，与表格上方的其他控件相同
+  size: "xs" | "sm" | "md" // 按钮的尺寸，与表格上方的其他控件相同
 }
 
 /**
@@ -387,7 +388,7 @@ function ColumnSettings<T>({ columns, toggles, onToggle, onReset, size }: Column
         <Tooltip label={t("tenon.table.columns")} disabled={opened}>
           <ActionIcon
             variant="default"
-            size={size === "xs" ? "md" : "lg"}
+            size={`input-${size}`}
             aria-label={t("tenon.table.columns")}
             aria-expanded={opened}
             onClick={() => setOpened((o) => !o)}
