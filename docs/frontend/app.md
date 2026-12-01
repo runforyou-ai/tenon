@@ -179,6 +179,7 @@ export const Route = createFileRoute("/_app/articles/")({
 | `menu` | `false` 时不出现在菜单中 |
 | `tab` | `false` 时不进入[多标签](layout.md#tabs) |
 | `fullBleed` | `true` 时页面铺满布局的内容区，写在模块的路由上时模块下的页面都铺满，见[铺满的模块](layout.md#full-bleed) |
+| `navDefaultCollapsed` | `true` 时在 `RailLayout` 中默认收起该模块的二级导航，按账号记住用户展开/收起选择 |
 
 页面不出现在菜单中的原因：没有 `title`；`menu: false`；自己引入了路径参数（例如 `/articles/$id`）；当前用户缺少 `permission`。路径参数来自上级路由时（例如 `/t/$tenant`），当前地址中有这个参数才出现，见[租户](layout.md#tenants)。
 

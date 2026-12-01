@@ -2,8 +2,9 @@ import { MantineProvider } from "@mantine/core"
 import { createRef, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { NavControlProvider } from "../app/layout"
 import { InfiniteSentinel } from "../components/infinite-scroll"
-import { AsidePane, PaneBody } from "./pane"
+import { AsidePane, PaneBody, PaneHeader } from "./pane"
 
 function render(node: ReactNode): string {
   return renderToStaticMarkup(<MantineProvider>{node}</MantineProvider>)
@@ -46,5 +47,27 @@ describe("AsidePane", () => {
       </AsidePane>,
     )
     expect(closed).not.toContain("详情内容")
+  })
+})
+
+describe("PaneHeader", () => {
+  it("showNavToggle 为 toggle 时在展开与收起两种状态均渲染切换按钮", () => {
+    const noop = () => {}
+    const collapsed = render(
+      <NavControlProvider
+        value={{ hasNav: true, open: false, compact: false, openNav: noop, closeNav: noop, toggleNav: noop }}
+      >
+        <PaneHeader title="消息" showNavToggle="toggle" />
+      </NavControlProvider>,
+    )
+    const expanded = render(
+      <NavControlProvider
+        value={{ hasNav: true, open: true, compact: false, openNav: noop, closeNav: noop, toggleNav: noop }}
+      >
+        <PaneHeader title="消息" showNavToggle="toggle" />
+      </NavControlProvider>,
+    )
+    expect(collapsed).toContain("tabler-icon-layout-sidebar-left-expand")
+    expect(expanded).toContain("tabler-icon-layout-sidebar-left-collapse")
   })
 })

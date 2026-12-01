@@ -22,6 +22,8 @@ declare module "@tanstack/react-router" {
      * 写在模块的父路由上时，对其下全部子页面生效。
      */
     preserveSearch?: readonly string[]
+    /** RailLayout 中该模块的二级导航默认收起状态，未配置时默认展开。 */
+    navDefaultCollapsed?: boolean
   }
 }
 

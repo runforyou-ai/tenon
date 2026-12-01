@@ -19,6 +19,7 @@ async function renderRail(opts: {
   navWidth?: number
   settingsNavWidth?: number
   banner?: React.ReactNode
+  inboxDefaultCollapsed?: boolean
 }) {
   const rootRoute = createRootRoute({
     component: () => (
@@ -36,8 +37,20 @@ async function renderRail(opts: {
   const inboxRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/inbox",
-    staticData: { title: "收件箱", icon: "inbox", order: 1 },
+    staticData: { title: "收件箱", icon: "inbox", order: 1, navDefaultCollapsed: opts.inboxDefaultCollapsed },
     component: () => <div>inbox-body</div>,
+  })
+  const ticketsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/tickets",
+    staticData: { title: "工单", icon: "ticket", order: 2 },
+    component: () => <div>tickets-body</div>,
+  })
+  const ticketsIndexRoute = createRoute({
+    getParentRoute: () => ticketsRoute,
+    path: "/",
+    staticData: { title: "全部工单", order: 0 },
+    component: () => <div>tickets-index</div>,
   })
   const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -51,7 +64,11 @@ async function renderRail(opts: {
     staticData: { title: "常规设置", icon: "settings", order: 0, permission: "settings:manage" },
     component: () => <div>general-body</div>,
   })
-  const routeTree = rootRoute.addChildren([inboxRoute, settingsRoute.addChildren([generalRoute])])
+  const routeTree = rootRoute.addChildren([
+    inboxRoute,
+    ticketsRoute.addChildren([ticketsIndexRoute]),
+    settingsRoute.addChildren([generalRoute]),
+  ])
   const session = createSession({ load: async () => ({ account: "u1" }) })
   await session.restore()
   const app = createApp({
@@ -159,5 +176,22 @@ describe("RailLayout", () => {
     expect(stylesCss).toContain(".tn-rail-secondary .mantine-NavLink-body")
     expect(stylesCss).toContain(".tn-rail-secondary .mantine-NavLink-label")
     expect(stylesCss).toContain(".tn-rail-secondary .mantine-NavLink-section")
+  })
+
+  it("支持按模块配置 navDefaultCollapsed 默认收起二级导航，未配置的模块默认展开", async () => {
+    const collapsedHtml = await renderRail({
+      initialEntry: "/inbox",
+      permissions: ["settings:manage"],
+      inboxDefaultCollapsed: true,
+    })
+    const expandedTicketsHtml = await renderRail({
+      initialEntry: "/tickets",
+      permissions: ["settings:manage"],
+      inboxDefaultCollapsed: true,
+    })
+    // 二级导航收起时 tn-rail 不带 data-open，展开时带 data-open="true"
+    expect(collapsedHtml).toContain('class="tn-rail"')
+    expect(collapsedHtml).not.toContain('data-open="true"')
+    expect(expandedTicketsHtml).toContain('data-open="true"')
   })
 })

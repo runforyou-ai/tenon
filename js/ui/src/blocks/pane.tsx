@@ -4,7 +4,7 @@
 
 import { ActionIcon, Box, Drawer, Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core"
 import { useMediaQuery, useMergedRef } from "@mantine/hooks"
-import { IconChevronLeft, IconLayoutSidebarLeftExpand, IconX } from "@tabler/icons-react"
+import { IconChevronLeft, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconX } from "@tabler/icons-react"
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -237,8 +237,8 @@ export interface PaneHeaderProps {
   left?: ReactNode
   /** 顶栏右侧的操作区。 */
   actions?: ReactNode
-  /** 当布局二级导航收起时在最左侧自动显示展开按钮，默认 false。 */
-  showNavToggle?: boolean
+  /** 布局二级导航控制按钮：true 时仅在收起态显示展开按钮，"toggle" 时始终显示双向切换按钮，默认 false。 */
+  showNavToggle?: boolean | "toggle"
   /** 窄屏或内页返回按钮回调。 */
   back?: () => void
   /** 是否锁定高度为 --tn-rail-header（52px），默认 true；窄屏需折行时传 false。 */
@@ -263,13 +263,34 @@ export function PaneHeader({
 }: PaneHeaderProps): ReactNode {
   const t = useText()
   const nav = useNavControl()
-  const navToggle = showNavToggle && nav && nav.hasNav !== false && !nav.open && (
-    <Tooltip label={t("tenon.rail.expand_nav")} openDelay={350}>
-      <ActionIcon variant="subtle" color="gray" onClick={nav.openNav} aria-label={t("tenon.rail.expand_nav")}>
-        <IconLayoutSidebarLeftExpand size={18} stroke={1.6} />
-      </ActionIcon>
-    </Tooltip>
-  )
+  const navToggle =
+    showNavToggle &&
+    nav &&
+    nav.hasNav !== false &&
+    (showNavToggle === "toggle" ? (
+      <Tooltip label={t(nav.open ? "tenon.rail.collapse_nav" : "tenon.rail.expand_nav")} openDelay={350}>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          onClick={nav.toggleNav}
+          aria-label={t(nav.open ? "tenon.rail.collapse_nav" : "tenon.rail.expand_nav")}
+        >
+          {nav.open ? (
+            <IconLayoutSidebarLeftCollapse size={18} stroke={1.6} />
+          ) : (
+            <IconLayoutSidebarLeftExpand size={18} stroke={1.6} />
+          )}
+        </ActionIcon>
+      </Tooltip>
+    ) : (
+      !nav.open && (
+        <Tooltip label={t("tenon.rail.expand_nav")} openDelay={350}>
+          <ActionIcon variant="subtle" color="gray" onClick={nav.openNav} aria-label={t("tenon.rail.expand_nav")}>
+            <IconLayoutSidebarLeftExpand size={18} stroke={1.6} />
+          </ActionIcon>
+        </Tooltip>
+      )
+    ))
   const backButton = back && (
     <ActionIcon variant="subtle" color="gray" onClick={back} aria-label={t("tenon.common.back")}>
       <IconChevronLeft size={18} stroke={1.6} />

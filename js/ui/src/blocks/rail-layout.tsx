@@ -246,13 +246,20 @@ export function RailLayout({
   const hasSecondary = inSettings || customNav || hasNavFooter || Boolean(current?.children?.length)
   const items = current ? (current.children ?? []) : []
 
-  const expanded = hasSecondary && (inSettings || (!layout.collapsed && !(requested && !released)))
+  const defaultCollapsed = Boolean(current?.navDefaultCollapsed)
+  const savedCollapsed =
+    current && layout.navCollapsedByModule && current.id in layout.navCollapsedByModule
+      ? layout.navCollapsedByModule[current.id]
+      : undefined
+  const moduleCollapsed = savedCollapsed ?? defaultCollapsed
+  const expanded = hasSecondary && (inSettings || (!moduleCollapsed && !(requested && !released)))
   const setExpanded = useCallback(
     (next: boolean) => {
       if (next && requested) setReleased(true)
-      setLayout({ collapsed: !next })
+      if (!current || inSettings) return
+      setLayout({ navCollapsedByModule: { ...layout.navCollapsedByModule, [current.id]: !next } })
     },
-    [requested, setLayout],
+    [current, inSettings, layout.navCollapsedByModule, requested, setLayout],
   )
   const open = hasSecondary && (compact ? drawer : expanded)
   const setOpen = useCallback(
@@ -369,12 +376,11 @@ export function RailLayout({
             if (!isActive) {
               const to = m.children ? firstPage(m.children) : m.path
               if (to) void navigate({ to })
-              setOpen(true)
             } else if (!hasSecondary) {
               return
             } else if (compact) {
               setDrawer((d) => !d)
-            } else {
+            } else if (!expanded) {
               setOpen(true)
             }
           }}

@@ -26,6 +26,8 @@ export interface MenuItem {
   badge?: number | string | boolean
   /** 点击菜单项跳转时从当前地址保留的查询参数名（继承自模块父路由）。 */
   preserveSearch?: readonly string[]
+  /** RailLayout 中该模块的二级导航默认收起状态，未配置时默认展开。 */
+  navDefaultCollapsed?: boolean
   children?: MenuItem[]
 }
 
@@ -122,6 +124,7 @@ export function buildMenu(
       if (filled.params) item.params = filled.params
       if (r.staticData?.icon) item.icon = r.staticData.icon
       if (preserveSearch?.length) item.preserveSearch = preserveSearch
+      if (r.staticData?.navDefaultCollapsed) item.navDefaultCollapsed = true
       const badge = badges.get(r.id)
       if (badge !== undefined) item.badge = badge
       if (children.has(r.id)) {
