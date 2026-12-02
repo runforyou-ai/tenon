@@ -43,6 +43,7 @@ import {
   useSlotFilled,
 } from "../app/layout"
 import { firstPage, type MenuItem, normalizePath } from "../app/menu"
+import { useAppBadge } from "../app/pwa"
 import { NewVersionNotice } from "../app/version-notice"
 import { LoadingOverlay, useDelayedLoading } from "../components/loading"
 import { MenuBadge } from "../components/menu-badge"
@@ -66,7 +67,7 @@ export interface RailLayoutProps {
   settingsSearch?: boolean // 是否在设置页二级导航顶部显示搜索框，默认 false
   compactQuery?: string // 窄屏抽屉模式的媒体查询，默认 "(max-width: 47.99em)"
   documentTitle?: boolean // 浏览器标签的标题是“页面 - 应用的名称”，页面是路由的 staticData.title；默认开启，false 时不设置
-  titleBadge?: number // 浏览器标签标题前缀的待办或未读计数，大于 0 时显示为 “(N) 标题”
+  titleBadge?: number // 浏览器标签标题前缀的待办或未读计数，大于 0 时显示为 “(N) 标题”，并同步桌面宿主与 PWA 应用角标
   banner?: ReactNode // 布局最顶部的通栏提示，例如 ImpersonationBanner
   children?: ReactNode // 页面内容；默认是子路由
 }
@@ -210,6 +211,7 @@ export function RailLayout({
   const pageTitle = usePageTitle(false)
   const docTitle = formatDocumentTitle(pageTitle, title, titleBadge)
   useDocumentTitle(documentTitle ? docTitle : undefined)
+  useAppBadge(titleBadge)
   const navigate = useNavigate()
   const href = useRouterState({ select: (s) => s.location.href })
   const routerPending = useRouterState({ select: (s) => s.status === "pending" })

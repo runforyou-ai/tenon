@@ -25,6 +25,7 @@ export {
   useSlotFilled,
 } from "./app/layout"
 export { type Crumb, firstPage, type MenuItem } from "./app/menu"
+export * from "./app/pwa"
 export * from "./app/redirect"
 export * from "./app/storage"
 export * from "./app/tenant"

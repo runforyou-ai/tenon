@@ -39,6 +39,7 @@ import { SessionBoundary } from "../app/app"
 import { formatDocumentTitle, useDocumentTitle, usePageTitle } from "../app/document-title"
 import { Fill, Slot, useFullBleed, useLayoutState, useNarrow, useNavigation, useSlotFilled } from "../app/layout"
 import type { MenuItem } from "../app/menu"
+import { useAppBadge } from "../app/pwa"
 import { ContentTransitionProvider, PageProgress } from "../app/tabs/progress"
 import { TabBar } from "../app/tabs/tab-bar"
 import { TabsOutlet, type TabsOutletProps } from "../app/tabs/tabs"
@@ -75,7 +76,7 @@ export interface FrameLayoutProps {
    * false 时不设置，标题由应用自己管理。
    */
   documentTitle?: boolean
-  /** 浏览器标签标题前缀的未读或待办计数，大于 0 时显示为 “(N) 标题”。 */
+  /** 浏览器标签标题前缀的未读或待办计数，大于 0 时显示为 “(N) 标题”，并同步桌面宿主与 PWA 应用角标。 */
   titleBadge?: number
   /** 内容区顶部的通栏提示，例如 ImpersonationBanner。 */
   banner?: ReactNode
@@ -115,6 +116,7 @@ export function FrameLayout({
   const pageTitle = usePageTitle(tabsOn)
   const docTitle = formatDocumentTitle(pageTitle, title, titleBadge)
   useDocumentTitle(documentTitle ? docTitle : undefined)
+  useAppBadge(titleBadge)
   const showTabBar = tabsOn && !narrow
 
   // 窄屏时打开页面或切回宽屏后收起导航抽屉。

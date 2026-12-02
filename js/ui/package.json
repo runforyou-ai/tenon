@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@tenon/client": "workspace:*",
+    "@tenon/host": "workspace:*",
     "@mantine/colors-generator": "^9.8.1",
     "chroma-js": "^3.3.0"
   },

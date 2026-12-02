@@ -63,6 +63,9 @@ func (h *Host) serveFile(w http.ResponseWriter, r *http.Request, a *app, name st
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	if strings.HasSuffix(name, ".webmanifest") {
+		w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+	}
 	if rs, ok := f.(io.ReadSeeker); ok {
 		http.ServeContent(w, r, name, time.Time{}, rs)
 		return

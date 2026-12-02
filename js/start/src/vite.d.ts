@@ -1,5 +1,6 @@
 import type { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import type { PluginOption } from "vite"
+import type { PwaOptions } from "./pwa"
 import type { VersionPluginOptions } from "./version"
 
 /** tenon 的选项。version、sourcemaps 是构建版本的选项：页面据此提示新版本，错误追踪据此还原堆栈。 */
@@ -10,6 +11,8 @@ export interface TenonOptions extends VersionPluginOptions {
    * 其余页面在 SSR 模式下由服务端渲染，在 CSR 模式下返回页面外壳 _shell.html。
    */
   prerender?: string[]
+  /** 轻量 PWA 配置：生成 manifest.webmanifest 与不拦截缓存的极简 sw.js。为宿主构建时自动跳过。 */
+  pwa?: PwaOptions
 }
 
 /** 前端 package.json 的 tenon 字段。 */
@@ -33,3 +36,5 @@ export function tenon(options?: TenonOptions): PluginOption[]
 export const HeaderNonce: "X-CSP-Nonce"
 /** 页面中 CSP nonce 的占位符，Go 返回页面时换成本次请求的 nonce。 */
 export const PrerenderNonce: "__tenon_csp_nonce__"
+/** Service Worker 点击通知后向已打开页面发送路由跳转消息的事件名。 */
+export const PWA_NAVIGATE_EVENT: "tenon:navigate"
