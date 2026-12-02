@@ -134,6 +134,7 @@ func TestSearchDocs(t *testing.T) {
 		"注销账号":               "features/privacy.md",
 		"导出个人数据":             "features/privacy.md",
 		"推送到手机":              "features/push.md",
+		"Web Push":           "features/push.md#web-push",
 		"Remember 缓存":        "libraries/cache.md#cache-aside",
 		"发送邮件":               "libraries/mail.md",
 		"WebSocket 实时频道":     "libraries/realtime.md",

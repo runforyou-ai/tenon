@@ -66,7 +66,7 @@ func TestRegister(t *testing.T) {
 	}{
 		"unknown platform": {"windows", "d1"},
 		"empty token":      {push.Android, ""},
-		"long token":       {push.Android, strings.Repeat("x", 513)},
+		"long token":       {push.Android, strings.Repeat("x", 2049)},
 	} {
 		if err := push.Register(ctx, db, alice, tc.platform, tc.token); !errors.Is(err, push.ErrInvalidDevice) {
 			t.Errorf("%s: %v", name, err)
@@ -92,7 +92,8 @@ func TestRegister(t *testing.T) {
 
 	// token 相同、平台不同是两台设备。
 	register(t, db, alice, push.IOS, "d1")
-	if n, err := db.NewSelect().Model((*push.Device)(nil)).Count(ctx); err != nil || n != 2 {
+	register(t, db, alice, push.Web, `{"endpoint":"https://push.example/1"}`)
+	if n, err := db.NewSelect().Model((*push.Device)(nil)).Count(ctx); err != nil || n != 3 {
 		t.Fatalf("%d devices, %v", n, err)
 	}
 }
@@ -147,6 +148,19 @@ func TestUnregister(t *testing.T) {
 	}
 	if got := devices(t, db); len(got) != 1 || got["phone"].SubjectID != "1" {
 		t.Fatalf("after unregister subject %+v", got)
+	}
+
+	// UnregisterToken 只删除当前主体在指定平台上的对应 token。
+	register(t, db, bob, push.Web, "sub-bob")
+	register(t, db, alice, push.Web, "sub-alice")
+	if n, err := push.UnregisterToken(ctx, db, alice, push.Web, "sub-bob"); err != nil || n != 0 {
+		t.Fatalf("unregister other's token: %d, %v", n, err)
+	}
+	if n, err := push.UnregisterToken(ctx, db, alice, push.Web, "sub-alice"); err != nil || n != 1 {
+		t.Fatalf("unregister own token: %d, %v", n, err)
+	}
+	if _, ok := devices(t, db)["sub-alice"]; ok {
+		t.Fatal("sub-alice still registered")
 	}
 }
 
@@ -371,6 +385,53 @@ func TestDeliverErrors(t *testing.T) {
 	err = push.NewDeliverer(db, fake, push.Options{}).DeliverNow(ctx, job)
 	if err == nil || queue.IsPermanent(err) {
 		t.Fatalf("mixed failure: %v", err)
+	}
+}
+
+func TestDeliverInvalidTokensAndByPlatform(t *testing.T) {
+	t.Parallel()
+	db := dbtest.Open(t, migrations()...)
+	ctx := context.Background()
+	register(t, db, alice, push.Web, "gone-1")
+	register(t, db, alice, push.Web, "keep-1")
+	register(t, db, bob, push.Android, "b-android")
+
+	var webCalls int
+	webFake := &pushtest.Provider{Err: func(b push.Batch) error {
+		webCalls++
+		return &push.InvalidTokensError{Platform: b.Platform, Tokens: []string{"gone-1"}}
+	}}
+	androidFake := &pushtest.Provider{}
+	routed := push.ByPlatform(map[push.Platform]push.Provider{
+		push.Web:     webFake,
+		push.Android: androidFake,
+	})
+	job := push.Job{Message: msg(), To: []notification.Recipient{notification.RecipientOf(alice), notification.RecipientOf(bob)}}
+	if err := push.NewDeliverer(db, routed, push.Options{}).DeliverNow(ctx, job); err != nil {
+		t.Fatalf("deliver with invalid token: %v", err)
+	}
+	got := devices(t, db)
+	if _, ok := got["gone-1"]; ok {
+		t.Fatal("gone-1 should be removed after InvalidTokensError")
+	}
+	if _, ok := got["keep-1"]; !ok {
+		t.Fatal("keep-1 should remain")
+	}
+	if webCalls != 1 || len(androidFake.Batches()) != 1 {
+		t.Fatalf("unexpected call counts: web=%d android=%d", webCalls, len(androidFake.Batches()))
+	}
+
+	// 未配置对应平台 Provider 时，只删除失效 token 之外还要返回持久失败并保留同批其他失败的 Cause。
+	webRetryFake := &pushtest.Provider{Err: func(b push.Batch) error {
+		return &push.InvalidTokensError{Platform: b.Platform, Tokens: []string{"keep-1"}, Cause: errors.New("throttled")}
+	}}
+	onlyWeb := push.ByPlatform(map[push.Platform]push.Provider{push.Web: webRetryFake})
+	err := push.NewDeliverer(db, onlyWeb, push.Options{}).DeliverNow(ctx, job)
+	if err == nil || queue.IsPermanent(err) {
+		t.Fatalf("expected retry error when cause is retryable alongside permanent missing provider: %v", err)
+	}
+	if _, ok := devices(t, db)["keep-1"]; ok {
+		t.Fatal("keep-1 should be removed even when Cause is retryable")
 	}
 }
 
