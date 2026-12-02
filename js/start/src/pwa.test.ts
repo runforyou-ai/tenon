@@ -155,6 +155,14 @@ describe("pwaPlugin", () => {
     expect(() => pwaPlugin({ name: "Desk", scope: "app/" })).toThrow("pwa.scope must start with /")
   })
 
+  it("serviceWorkerSource 生成的脚本包含 push 推送展示且不包含 fetch 缓存监听器", () => {
+    const sw = serviceWorkerSource("/app/")
+    expect(sw).toContain('self.addEventListener("push"')
+    expect(sw).toContain("self.registration.showNotification")
+    expect(sw).toContain('self.addEventListener("notificationclick"')
+    expect(sw).not.toContain('addEventListener("fetch"')
+  })
+
   it("Node 可以直接导入 pwa.js", () => {
     const file = fileURLToPath(new URL("./pwa.js", import.meta.url))
     const r = spawnSync(

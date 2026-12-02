@@ -1,8 +1,8 @@
-# 移动推送
+# 移动与浏览器推送
 
-把系统通知推送到手机上的 App（iOS、Android、HarmonyOS）：App 登录后登记设备，业务动作在事务中发送，worker 经[阿里云移动推送](https://help.aliyun.com/zh/document_detail/434629.html)送达。国内 Android 各厂商通道、APNs、FCM 的接入和密钥在阿里云控制台配置。
+把系统通知推送到手机 App（iOS、Android、HarmonyOS）和浏览器（Web Push）：设备在登录后登记，业务动作在事务中发送，worker 按平台交给[阿里云移动推送](https://help.aliyun.com/zh/document_detail/434629.html)或直接推送到浏览器。
 
-包：`push`、`push/aliyun`、`push/pushtest`。
+包：`push`、`push/aliyun`、`push/webpush`、`push/pushtest`。
 
 - 设备由服务端登记在当前主体名下，同时记下这次登录的凭据；撤销凭据时一起删除设备，推送随之停止。
 - `push.Send` 在业务事务中用 `tx` 发布推送任务：事务提交后才推送，回滚时一起取消。
@@ -204,3 +204,27 @@ App 每次启动都重新登记，长期没有更新的设备通常已卸载 App
 ```go
 sched.Add("push:cleanup", "@daily", schedule.Cleanup(push.Cleanup(a.db, 90*24*time.Hour), 1000))
 ```
+
+<a id="web-push"></a>
+## 浏览器推送（Web Push）
+
+`push/webpush` 按 RFC 8291（`aes128gcm` 内容加密）和 RFC 8292（VAPID JWT 认证）直接推送到浏览器推送服务，零外部依赖，默认通过 `outbound.New`（仅放行 443 端口与公网地址）阻止 SSRF：
+
+```go
+pub, priv, err := webpush.GenerateVAPIDKeys() // 生成 VAPID P-256 密钥对（Base64URL 无填充）
+
+wp, err := webpush.New(webpush.Config{
+    PublicKey:  cfg.VAPIDPublicKey,
+    PrivateKey: cfg.VAPIDPrivateKey,
+    Subject:    "mailto:ops@example.com",
+}, nil)
+provider := push.ByPlatform(map[push.Platform]push.Provider{
+    push.Web: wp,
+})
+push.NewDeliverer(db, provider, push.Options{}).Handle(worker)
+```
+
+- 浏览器端（需先在 Vite 启用 `tenon({ pwa })` 注册 `sw.js`）通过 `@tenon/ui` 的 `isWebPushSupported()`、`getWebPushSubscription()`、`subscribeWebPush(vapidPublicKey)` 与 `unsubscribeWebPush()` 管理订阅；iOS Safari 需用户“添加到主屏幕”后才提供 `PushManager`。
+- 后端接口收到浏览器 `Subscription` 后先用 `token, err := sub.Token()` 规范序列化，再调用 `push.Register(ctx, db, sub, push.Web, token)`；关闭通知时用 `push.UnregisterToken(ctx, db, sub, push.Web, token)` 注销当前设备。
+- `sw.js` 在收到 `push` 事件时自动解析 `{ title, body, tag, icon, badge, data }` 调用 `showNotification`（并在可用时同步应用角标），点击通知经 `notificationclick` 打开或跳转到 `data.path`。
+- `webpush.Provider` 遇到浏览器推送服务返回 `404` / `410` 时通过 `push.InvalidTokensError` 通知 `Deliverer` 自动删除失效订阅；同批若还有 `429` 或 `5xx` 则继续按队列退避重试。

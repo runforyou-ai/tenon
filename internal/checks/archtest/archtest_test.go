@@ -121,6 +121,7 @@ var rules = map[string]rule{
 	"webhook":                      {layerFeature, []string{"contract", "database", "errorx", "identity", "outbound", "queue"}},
 	"push":                         {layerFeature, []string{"database", "errorx", "identity", "notification", "queue"}},
 	"push/aliyun":                  {layerFeature, []string{"internal/aliyunapi", "outbound", "push", "queue"}},
+	"push/webpush":                 {layerFeature, []string{"outbound", "push", "queue"}},
 	"push/pushtest":                {layerFeature, []string{"push"}},
 	"sheet/imports":                {layerFeature, []string{"database", "errorx", "filesystem", "i18n", "identity", "operation", "sheet"}},
 	"sheet/exports":                {layerFeature, []string{"broadcast", "database", "filesystem", "httpx", "identity", "operation", "sheet"}},

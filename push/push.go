@@ -16,11 +16,11 @@ import (
 	"github.com/runforyou-ai/tenon/identity"
 )
 
-// ErrInvalidDevice 表示注册的设备不合法：平台不是 Android、IOS、HarmonyOS 之一，或者 token 为空、过长。
+// ErrInvalidDevice 表示注册的设备不合法：平台不是 Android、IOS、HarmonyOS、Web 之一，或者 token 为空、过长。
 var ErrInvalidDevice = errorx.Define(errorx.InvalidArgument, "push.invalid_device")
 
-// maxToken 是设备 token 的最大字节数。阿里云的 deviceId 是 32 个字符，FCM 的 registration token 一百多个字符。
-const maxToken = 512
+// maxToken 是设备 token 的最大字节数。阿里云的 deviceId 是 32 个字符，Web Push 的 JSON 订阅对象约五百到一千多字节。
+const maxToken = 2048
 
 // Platform 是设备的操作系统。不同平台在推送服务中通常是不同的应用，分开推送。
 type Platform string
@@ -30,11 +30,12 @@ const (
 	Android   Platform = "android"
 	IOS       Platform = "ios"
 	HarmonyOS Platform = "harmony"
+	Web       Platform = "web"
 )
 
-// Valid 报告 p 是否是 Android、IOS、HarmonyOS 之一。
+// Valid 报告 p 是否是 Android、IOS、HarmonyOS 或 Web 之一。
 func (p Platform) Valid() bool {
-	return p == Android || p == IOS || p == HarmonyOS
+	return p == Android || p == IOS || p == HarmonyOS || p == Web
 }
 
 // Device 是一台接收推送的设备，也是 push_devices 表的 Bun 模型。
@@ -89,6 +90,18 @@ func Unregister(ctx context.Context, db bun.IDB, sub identity.Subject, credentia
 	}
 	q := db.NewDelete().Model((*Device)(nil)).
 		Where("subject_type = ? AND subject_id = ?", sub.Type, sub.ID).Where("credential = ?", credential)
+	return affected(q.Exec(ctx))
+}
+
+// UnregisterToken 删除 sub 用指定平台与 token 登记的设备，返回删除的个数。
+// 浏览器关闭通知订阅、或同一会话下单独解除一台设备时调用；只能删除属于当前主体的设备。
+func UnregisterToken(ctx context.Context, db bun.IDB, sub identity.Subject, platform Platform, token string) (int, error) {
+	if !platform.Valid() || token == "" || len(token) > maxToken {
+		return 0, nil
+	}
+	q := db.NewDelete().Model((*Device)(nil)).
+		Where("subject_type = ? AND subject_id = ?", sub.Type, sub.ID).
+		Where("platform = ? AND token = ?", platform, token)
 	return affected(q.Exec(ctx))
 }
 

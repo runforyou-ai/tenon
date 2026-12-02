@@ -207,3 +207,103 @@ export async function showNotification(notification: AppNotification): Promise<b
   }
   return true
 }
+
+/** 浏览器推送订阅信息，格式与服务端 push/webpush.Subscription 一致。 */
+export interface WebPushSubscription {
+  endpoint: string
+  keys: {
+    p256dh: string
+    auth: string
+  }
+}
+
+/** 报告当前环境是否支持浏览器 Web Push（非桌面宿主、支持 ServiceWorker / PushManager / Notification）。 */
+export function isWebPushSupported(): boolean {
+  if (host()) return false
+  return (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    typeof Notification !== "undefined"
+  )
+}
+
+function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64Url.length % 4)) % 4)
+  const base64 = (base64Url + padding).replace(/-/g, "+").replace(/_/g, "/")
+  const raw = atob(base64)
+  const out = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) {
+    out[i] = raw.charCodeAt(i)
+  }
+  return out
+}
+
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function toWebPushSubscription(sub: PushSubscription): WebPushSubscription {
+  const json = sub.toJSON()
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+    throw new Error("@tenon/ui: PushSubscription missing endpoint or keys")
+  }
+  return {
+    endpoint: json.endpoint,
+    keys: {
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+    },
+  }
+}
+
+/** 读取当前浏览器的活跃 PushSubscription；不支持或未订阅时返回 null。 */
+export async function getWebPushSubscription(): Promise<WebPushSubscription | null> {
+  if (!isWebPushSupported()) return null
+  const registration = await navigator.serviceWorker.ready
+  const existing = await registration.pushManager.getSubscription()
+  if (!existing) return null
+  return toWebPushSubscription(existing)
+}
+
+/** 请求通知权限（如尚未授权）并用 VAPID 公钥向浏览器注册 Web Push 订阅；VAPID 公钥变更时自动重建订阅。 */
+export async function subscribeWebPush(vapidPublicKey: string): Promise<WebPushSubscription | null> {
+  if (!isWebPushSupported()) return null
+  const targetKey = urlBase64ToUint8Array(vapidPublicKey)
+  if (Notification.permission === "default") {
+    const perm = await Notification.requestPermission()
+    if (perm !== "granted") return null
+  } else if (Notification.permission !== "granted") {
+    return null
+  }
+  const registration = await navigator.serviceWorker.ready
+  const existing = await registration.pushManager.getSubscription()
+  if (existing) {
+    const currentKey = existing.options?.applicationServerKey
+    if (currentKey && uint8ArraysEqual(new Uint8Array(currentKey), targetKey)) {
+      return toWebPushSubscription(existing)
+    }
+    await existing.unsubscribe()
+  }
+  const created = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: targetKey,
+  })
+  return toWebPushSubscription(created)
+}
+
+/** 取消当前浏览器的 PushSubscription，并返回取消前的订阅信息以便通知服务端注销。 */
+export async function unsubscribeWebPush(): Promise<WebPushSubscription | null> {
+  if (!isWebPushSupported()) return null
+  const registration = await navigator.serviceWorker.ready
+  const existing = await registration.pushManager.getSubscription()
+  if (!existing) return null
+  const info = toWebPushSubscription(existing)
+  await existing.unsubscribe()
+  return info
+}

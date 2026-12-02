@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { App } from "./app"
-import { bindPWA, PWA_NAVIGATE_EVENT, pwaLinks, pwaMeta, setAppBadge, showNotification } from "./pwa"
+import {
+  bindPWA,
+  getWebPushSubscription,
+  isWebPushSupported,
+  PWA_NAVIGATE_EVENT,
+  pwaLinks,
+  pwaMeta,
+  setAppBadge,
+  showNotification,
+  subscribeWebPush,
+  unsubscribeWebPush,
+} from "./pwa"
 
 function createSwBus() {
   const listeners = new Map<string, Set<(event: MessageEvent) => void>>()
@@ -145,5 +156,80 @@ describe("pwa", () => {
     expect(await showNotification({ title: "页面通知", body: "内容" })).toBe(true)
     expect(ctorCalls).toHaveLength(1)
     expect(ctorCalls[0]).toEqual({ title: "页面通知", opts: { body: "内容", tag: undefined, icon: undefined } })
+  })
+
+  it("Web Push 辅助函数支持能力探测、VAPID 轮换重建订阅与退订", async () => {
+    vi.stubGlobal("window", { PushManager: class {} })
+    vi.stubGlobal("PushManager", class {})
+    vi.stubGlobal("tenonHost", { notify: vi.fn() })
+    expect(isWebPushSupported()).toBe(false)
+
+    vi.stubGlobal("tenonHost", undefined)
+    const requestPermission = vi.fn(async () => "granted" as NotificationPermission)
+    vi.stubGlobal("Notification", { permission: "denied", requestPermission })
+    expect(await subscribeWebPush("AQI")).toBeNull()
+    expect(requestPermission).not.toHaveBeenCalled()
+
+    vi.stubGlobal("Notification", { permission: "default", requestPermission })
+
+    const keyA = "AQI"
+    const keyB = "AQM"
+    const bytesA = new Uint8Array([1, 2])
+    const state: {
+      sub: {
+        options: { applicationServerKey: ArrayBuffer }
+        unsubscribe: ReturnType<typeof vi.fn>
+        toJSON: () => { endpoint: string; keys: { p256dh: string; auth: string } }
+      } | null
+    } = { sub: null }
+
+    const pushManager = {
+      getSubscription: vi.fn(async () => state.sub),
+      subscribe: vi.fn(async (opts: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
+        state.sub = {
+          options: { applicationServerKey: opts.applicationServerKey.slice().buffer },
+          unsubscribe: vi.fn(async () => {
+            state.sub = null
+          }),
+          toJSON: () => ({
+            endpoint: "https://push.example/sub/new",
+            keys: { p256dh: "p256dh-val", auth: "auth-val" },
+          }),
+        }
+        return state.sub
+      }),
+    }
+    vi.stubGlobal("navigator", {
+      serviceWorker: { ready: Promise.resolve({ pushManager }) },
+    })
+
+    expect(isWebPushSupported()).toBe(true)
+    expect(await getWebPushSubscription()).toBeNull()
+
+    // 首次订阅请求通知权限并创建订阅。
+    const first = await subscribeWebPush(keyA)
+    expect(first).toEqual({
+      endpoint: "https://push.example/sub/new",
+      keys: { p256dh: "p256dh-val", auth: "auth-val" },
+    })
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1)
+
+    // 相同 VAPID 公钥复用现有订阅。
+    if (!state.sub) throw new Error("expected active subscription")
+    state.sub.options.applicationServerKey = bytesA.buffer
+    const reused = await subscribeWebPush(keyA)
+    expect(reused).toEqual(first)
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1)
+
+    // VAPID 公钥变更时先退订旧订阅再重建。
+    const oldUnsub = state.sub.unsubscribe
+    await subscribeWebPush(keyB)
+    expect(oldUnsub).toHaveBeenCalledTimes(1)
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(2)
+
+    // 退订返回取消前的订阅信息并清空状态。
+    const removed = await unsubscribeWebPush()
+    expect(removed).toEqual(first)
+    expect(await getWebPushSubscription()).toBeNull()
   })
 })

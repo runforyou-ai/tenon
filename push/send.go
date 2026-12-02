@@ -33,6 +33,8 @@ type Message struct {
 	Data     map[string]string `json:"data,omitempty"`     // 随通知带给 App，用户点击通知后 App 据此打开对应的页面，例如 {"article_id": "42"}。
 	Category string            `json:"category,omitempty"` // 应用自己命名的消息分类，例如 order、chat、promo。Provider 按配置把它换成各厂商要求的分类参数，见 push/aliyun 的 Config.Categories。为空时使用名为 default 的分类。
 	Badge    *int              `json:"badge,omitempty"`    // App 图标上的数字，nil 表示保持原值。
+	Tag      string            `json:"tag,omitempty"`      // 通知分组或去重标识，Web Push 等平台用同一 Tag 替换旧通知，避免重复弹出。
+	Icon     string            `json:"icon,omitempty"`     // 通知图标的地址（由 Web Push 展示，例如 /app/icon-192.png）。
 	TTL      time.Duration     `json:"ttl,omitempty"`      // 设备离线时通知保留多久，从 Send 开始计算，超过后直接丢弃；0 表示使用推送服务的默认值。
 }
 
@@ -88,10 +90,55 @@ type Batch struct {
 	Expires  time.Time // 通知的过期时间，由 Message.TTL 算出；零值表示使用推送服务的默认值。
 }
 
-// Provider 把一批通知交给推送服务，例如 push/aliyun。返回 queue.Permanent 包装的错误表示重试也是徒劳，
+// Provider 把一批通知交给推送服务，例如 push/aliyun 或 push/webpush。返回 queue.Permanent 包装的错误表示重试也是徒劳，
 // 例如配置错误、参数不合法；其他错误按队列的退避重试。
+// 返回包含 *InvalidTokensError 的错误时，Deliverer 会从设备表中删除这些已失效的 token，再处理其中的 Cause。
 type Provider interface {
 	Push(ctx context.Context, b Batch) error
+}
+
+// InvalidTokensError 表示推送过程中发现部分设备 token 已失效（例如 Web Push 收到 404/410），应从设备表中删除。
+// Cause 不为空时，表示同一批推送中还存在其他需要重试或持久记录的失败。
+type InvalidTokensError struct {
+	Platform Platform
+	Tokens   []string
+	Cause    error
+}
+
+// Error 返回失效 token 错误的描述。
+func (e *InvalidTokensError) Error() string {
+	if e.Cause != nil {
+		return e.Cause.Error()
+	}
+	return fmt.Sprintf("push: %d invalid %s tokens", len(e.Tokens), e.Platform)
+}
+
+// Unwrap 返回伴随的其他推送错误。
+func (e *InvalidTokensError) Unwrap() error {
+	return e.Cause
+}
+
+// ByPlatform 返回按设备平台分发给对应 Provider 的聚合 Provider。
+// 当应用同时向原生 App（如 push/aliyun）和浏览器（如 push/webpush）推送时使用。
+func ByPlatform(providers map[Platform]Provider) Provider {
+	copied := make(map[Platform]Provider, len(providers))
+	for p, provider := range providers {
+		if provider != nil {
+			copied[p] = provider
+		}
+	}
+	return byPlatform(copied)
+}
+
+type byPlatform map[Platform]Provider
+
+// Push 按 Batch.Platform 选择对应的 Provider 投递通知。
+func (m byPlatform) Push(ctx context.Context, b Batch) error {
+	p, ok := m[b.Platform]
+	if !ok {
+		return queue.Permanent(errors.Newf("push: no provider for platform %s", b.Platform))
+	}
+	return p.Push(ctx, b)
 }
 
 // Options 是 Deliverer 的选项，零值可用。
@@ -160,6 +207,13 @@ func (d *Deliverer) deliver(ctx context.Context, job Job) error {
 			}
 			i++
 			err := d.provider.Push(ctx, b)
+			var invalid *InvalidTokensError
+			if errors.As(err, &invalid) {
+				if err := d.deleteInvalid(ctx, invalid); err != nil {
+					retry = append(retry, errors.Wrapf(err, "push: %s batch %d", platform, i))
+				}
+				err = invalid.Cause
+			}
 			switch {
 			case err == nil:
 			case queue.IsPermanent(err):
@@ -195,4 +249,16 @@ func (d *Deliverer) devices(ctx context.Context, to []notification.Recipient) ([
 		JoinOn("r.tenant = pd.tenant AND r.subject_type = pd.subject_type AND r.subject_id = pd.subject_id").
 		OrderExpr("pd.platform, pd.id").Scan(ctx)
 	return devices, errors.Wrap(err, "push: load devices")
+}
+
+// deleteInvalid 从设备表中删除 Provider 报告已失效的 token。
+func (d *Deliverer) deleteInvalid(ctx context.Context, invalid *InvalidTokensError) error {
+	if len(invalid.Tokens) == 0 {
+		return nil
+	}
+	_, err := d.db.NewDelete().Model((*Device)(nil)).
+		Where("platform = ?", invalid.Platform).
+		Where("token = ANY(?::text[])", pgdialect.Array(invalid.Tokens)).
+		Exec(ctx)
+	return errors.Wrap(err, "push: delete invalid tokens")
 }

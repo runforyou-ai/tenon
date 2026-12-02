@@ -328,7 +328,8 @@ bindPWA(app)
 
 - `FrameLayout` 和 `RailLayout` 传入 `titleBadge` 时自动通过 `useAppBadge` 同步桌面宿主与浏览器 PWA 图标未读红点；自行控制角标时调用 `setAppBadge(count)`。
 - 发送系统通知时调用 `showNotification({ title, body, path })`：在桌面宿主中委托给 `host().notify`，在浏览器中优先经活跃 Service Worker 展示以支持后台唤醒并跳转 `path`。
-- 始终保持 `sw.js` 只处理激活与 `notificationclick`，不在 Service Worker 中缓存 HTML 或接口响应。
+- 需要后台浏览器 Web Push 时，调用 `isWebPushSupported()`、`getWebPushSubscription()`、`subscribeWebPush(vapidPublicKey)` 与 `unsubscribeWebPush()` 管理订阅并同步服务端，见[浏览器推送](../features/push.md#web-push)。
+- 始终保持 `sw.js` 只处理激活、`push` 展示与 `notificationclick`，不在 Service Worker 中缓存 HTML 或接口响应。
 - 为桌面宿主构建（`TENON_RENDER=csr`）时自动跳过生成；`bindPWA` 检测到 `host()` 存在时自动跳过注册。
 
 <a id="storage"></a>
