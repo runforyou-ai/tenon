@@ -34,7 +34,7 @@ export function BottomSheet({
   headerLeft,
   headerRight,
   footer,
-  maxHeight = "72dvh",
+  maxHeight = "calc(var(--tn-vh, 100dvh) - var(--tn-safe-top) - 110px)",
   closeOnClickOutside = true,
   zIndex = 200,
   className,
@@ -70,7 +70,7 @@ export function BottomSheet({
               )}
             </Box>
             {headerRight}
-            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("tenon.common.close")} onClick={onClose}>
+            <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t("tenon.common.close")} onClick={onClose}>
               <IconX size={18} stroke={1.6} />
             </ActionIcon>
           </Group>

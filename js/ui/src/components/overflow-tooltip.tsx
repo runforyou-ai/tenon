@@ -15,6 +15,7 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
+import { useCoarsePointer } from "../theme/viewport"
 
 /** 浮层与目标元素之间的垂直间距（像素）。 */
 const TOOLTIP_GAP = 6
@@ -167,6 +168,8 @@ export function computeTooltipPosition(
  */
 export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): UseOverflowTooltipResult {
   const { enabled = true, openDelay = DEFAULT_OPEN_DELAY } = options
+  const coarsePointer = useCoarsePointer()
+  const activeEnabled = enabled && !coarsePointer
   const containerRef = useRef<HTMLDivElement | null>(null)
   const tipRef = useRef<HTMLDivElement | null>(null)
   const timerRef = useRef<number | undefined>(undefined)
@@ -189,8 +192,8 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
   }, [clearTimer])
 
   useEffect(() => {
-    if (!enabled) close()
-  }, [enabled, close])
+    if (!activeEnabled) close()
+  }, [activeEnabled, close])
 
   useEffect(() => () => clearTimer(), [clearTimer])
 
@@ -221,7 +224,7 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
 
   const onMouseOver = useCallback(
     (e: MouseEvent<HTMLElement>) => {
-      if (!enabled || !containerRef.current) return
+      if (!activeEnabled || !containerRef.current) return
       const hit = findOverflowCandidate(e.target, containerRef.current)
       if (!hit) {
         if (pendingRef.current || active) close()
@@ -240,7 +243,7 @@ export function useOverflowTooltip(options: UseOverflowTooltipOptions = {}): Use
         }
       }, openDelay)
     },
-    [enabled, active, clearTimer, close, openDelay],
+    [activeEnabled, active, clearTimer, close, openDelay],
   )
 
   const onMouseOut = useCallback(

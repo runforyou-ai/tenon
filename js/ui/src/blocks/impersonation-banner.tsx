@@ -38,7 +38,7 @@ export function ImpersonationBanner({
 
   return (
     <div className="tn-impersonation-banner" role="status" aria-live="polite">
-      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+      <Group gap="xs" wrap="wrap" style={{ minWidth: 0, flex: "1 1 200px" }}>
         <IconUserShield size={16} stroke={1.8} style={{ flexShrink: 0 }} />
         <Text size="xs" fw={600} truncate>
           {message}

@@ -32,17 +32,30 @@ export interface ContextMenuSheetProps {
 /** 底部动作表：支持分组、横向快捷动作条、勾选、单选与栈式子菜单钻取。 */
 export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClose }: ContextMenuSheetProps): ReactNode {
   const t = useText()
-  const [stack, setStack] = useState<SubmenuFrame[]>([])
+  const [stackIds, setStackIds] = useState<string[]>([])
   const [query, setQuery] = useState("")
 
-  // 打开态切换或菜单内容变更时回到顶层分组并清空子菜单搜索词。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sections 引用变化时重置子菜单栈
+  // 抽屉关闭时复位子菜单栈，防止父组件实时重渲染打断当前子菜单浏览。
   useEffect(() => {
-    setStack([])
-    setQuery("")
-  }, [opened, sections])
+    if (!opened) {
+      setStackIds([])
+      setQuery("")
+    }
+  }, [opened])
 
-  const currentSub = stack.at(-1)
+  const resolvedStack = useMemo(() => {
+    const trail: SubmenuFrame[] = []
+    let pool: readonly NormalizedContextMenuEntry[] = sections.flatMap((s) => s.entries)
+    for (const id of stackIds) {
+      const next = pool.find((entry): entry is SubmenuFrame => entry.type === "submenu" && entry.id === id)
+      if (!next) break
+      trail.push(next)
+      pool = next.entries
+    }
+    return trail
+  }, [sections, stackIds])
+
+  const currentSub = resolvedStack.at(-1)
   const filteredSubEntries = useMemo(
     () => (currentSub ? filterContextMenuEntries(currentSub.entries, currentSub.searchable ? query : "") : []),
     [currentSub, query],
@@ -50,12 +63,12 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
 
   const pushSubmenu = (entry: SubmenuFrame) => {
     setQuery("")
-    setStack((prev) => [...prev, entry])
+    setStackIds([...resolvedStack.map((item) => item.id), entry.id])
   }
 
   const popSubmenu = () => {
     setQuery("")
-    setStack((prev) => prev.slice(0, -1))
+    setStackIds(resolvedStack.slice(0, -1).map((item) => item.id))
   }
 
   const headerTitle = currentSub ? currentSub.label : title
@@ -73,13 +86,13 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
     >
       <div className="tn-sheet-surface" data-tn-context-menu-dropdown="true">
         <div className="tn-sheet-handle" aria-hidden />
-        {(headerTitle || stack.length > 0) && (
+        {(headerTitle || resolvedStack.length > 0) && (
           <Group className="tn-sheet-header" gap="xs" wrap="nowrap">
-            {stack.length > 0 && (
+            {resolvedStack.length > 0 && (
               <ActionIcon
                 variant="subtle"
                 color="gray"
-                size="sm"
+                size="lg"
                 aria-label={t("tenon.context_menu.back")}
                 onClick={popSubmenu}
               >
@@ -89,7 +102,7 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
             <Text fw={600} size="sm" truncate style={{ flex: 1 }}>
               {headerTitle}
             </Text>
-            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("tenon.common.close")} onClick={onClose}>
+            <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t("tenon.common.close")} onClick={onClose}>
               <IconX size={18} stroke={1.6} />
             </ActionIcon>
           </Group>
@@ -101,12 +114,11 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
               onChange={(e) => setQuery(e.currentTarget.value)}
               placeholder={currentSub.searchPlaceholder ?? t("tenon.context_menu.search")}
               leftSection={<IconSearch size={15} stroke={1.6} />}
-              autoFocus
             />
           </Box>
         )}
-        <ScrollArea.Autosize mah="70dvh" className="tn-sheet-body">
-          <Stack gap={2} px="xs" pb="sm" pt={headerTitle || stack.length > 0 ? 4 : 0}>
+        <ScrollArea.Autosize mah="calc(var(--tn-vh, 100dvh) - var(--tn-safe-top) - 110px)" className="tn-sheet-body">
+          <Stack gap={2} px="xs" pb="sm" pt={headerTitle || resolvedStack.length > 0 ? 4 : 0}>
             {currentSub ? (
               filteredSubEntries.length > 0 ? (
                 renderSheetEntries(filteredSubEntries, onClose, pushSubmenu)

@@ -32,7 +32,7 @@ import {
   resolveContextMenuContribution,
 } from "./model"
 import { buildPrimitiveSections, captureContextMenuSnapshot, type PrimitiveSectionOptions } from "./primitives"
-import { buildAncestorPath, collectContextMenuFromPath, hasRegisteredContextMenu } from "./registry"
+import { buildAncestorPath, collectContextMenuFromPath, hasLongPressContextMenu } from "./registry"
 import { ContextMenuSheet } from "./sheet"
 
 /** 上下文菜单接管模式：registered 仅接管已注册元素；global 接管整个文档并关闭浏览器默认右键菜单。 */
@@ -381,6 +381,7 @@ function RootContextMenuProvider({
     if (typeof document === "undefined") return
 
     let longPressTimer: number | undefined
+    let longPressTriggered = false
     let startX = 0
     let startY = 0
     let suppressClickUntil = 0
@@ -409,8 +410,8 @@ function RootContextMenuProvider({
         typeof event.composedPath === "function" ? event.composedPath() : buildAncestorPath(snapshot.targetElement)
 
       if (isCoarseTouchPointer(event)) {
-        // 触屏端仅对已注册上下文菜单的业务元素拦截系统长按菜单，保留普通文本与输入框原生选词。
-        if (!isLongPressIgnoredTarget(event.target) && hasRegisteredContextMenu(path)) {
+        // 触屏端仅对启用了长按手势的业务元素拦截系统长按菜单，保留文本选区与原生选词。
+        if (!isLongPressIgnoredTarget(event.target) && hasLongPressContextMenu(path)) {
           event.preventDefault()
         }
         return
@@ -429,8 +430,13 @@ function RootContextMenuProvider({
     }
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch" || !event.isPrimary || event.button !== 0) return
+      if (event.pointerType !== "touch") return
+      if (!event.isPrimary || event.button !== 0) {
+        cancelLongPress()
+        return
+      }
       cancelLongPress()
+      longPressTriggered = false
       const opts = resolveEffectiveOptions(baseOptionsRef.current, scopesRef.current)
       if (opts.disabled || isLongPressIgnoredTarget(event.target)) return
       const targetEl =
@@ -440,7 +446,7 @@ function RootContextMenuProvider({
             ? event.target.parentElement
             : null
       const path = typeof event.composedPath === "function" ? event.composedPath() : buildAncestorPath(targetEl)
-      if (!hasRegisteredContextMenu(path)) return
+      if (!hasLongPressContextMenu(path)) return
 
       startX = event.clientX
       startY = event.clientY
@@ -459,7 +465,8 @@ function RootContextMenuProvider({
             "sheet",
           )
         ) {
-          suppressClickUntil = Date.now() + 500
+          longPressTriggered = true
+          suppressClickUntil = Date.now() + 800
           window.getSelection?.()?.removeAllRanges()
           navigator.vibrate?.(10)
         }
@@ -470,6 +477,15 @@ function RootContextMenuProvider({
       if (longPressTimer === undefined || event.pointerType !== "touch") return
       if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) {
         cancelLongPress()
+      }
+    }
+
+    const onPointerEnd = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      cancelLongPress()
+      if (longPressTriggered) {
+        longPressTriggered = false
+        suppressClickUntil = Date.now() + 400
       }
     }
 
@@ -501,8 +517,8 @@ function RootContextMenuProvider({
     document.addEventListener("contextmenu", onContextMenu)
     document.addEventListener("pointerdown", onPointerDown, true)
     document.addEventListener("pointermove", onPointerMove, true)
-    document.addEventListener("pointerup", cancelLongPress, true)
-    document.addEventListener("pointercancel", cancelLongPress, true)
+    document.addEventListener("pointerup", onPointerEnd, true)
+    document.addEventListener("pointercancel", onPointerEnd, true)
     document.addEventListener("scroll", cancelLongPress, true)
     document.addEventListener("click", onClickCapture, true)
     document.addEventListener("keydown", onKeyDown)
@@ -511,8 +527,8 @@ function RootContextMenuProvider({
       document.removeEventListener("contextmenu", onContextMenu)
       document.removeEventListener("pointerdown", onPointerDown, true)
       document.removeEventListener("pointermove", onPointerMove, true)
-      document.removeEventListener("pointerup", cancelLongPress, true)
-      document.removeEventListener("pointercancel", cancelLongPress, true)
+      document.removeEventListener("pointerup", onPointerEnd, true)
+      document.removeEventListener("pointercancel", onPointerEnd, true)
       document.removeEventListener("scroll", cancelLongPress, true)
       document.removeEventListener("click", onClickCapture, true)
       document.removeEventListener("keydown", onKeyDown)

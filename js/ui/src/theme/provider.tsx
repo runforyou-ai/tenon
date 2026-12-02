@@ -9,7 +9,7 @@ import { type ContextMenuMode, type ContextMenuOptions, ContextMenuProvider, for
 import { CoreUIProvider, type CoreUIProviderProps } from "./core-provider"
 import { useViewportMatch, ViewportSync } from "./viewport"
 
-const MOBILE_QUERY = "(max-width: 47.99em)"
+const MOBILE_QUERY = "(max-width: 47.99em), ((pointer: coarse) and (max-height: 500px))"
 
 /** UIProvider 的选项。 */
 export interface UIProviderProps extends CoreUIProviderProps {
@@ -63,7 +63,10 @@ export function UIProvider({
     <CoreUIProvider {...rest}>
       <ViewportSync />
       <Notifications position={resolvedPosition} limit={4} className="tn-notifications" />
-      <ModalsProvider labels={{ confirm: t("tenon.common.confirm"), cancel: t("tenon.common.cancel") }}>
+      <ModalsProvider
+        labels={{ confirm: t("tenon.common.confirm"), cancel: t("tenon.common.cancel") }}
+        modalProps={{ zIndex: 260 }}
+      >
         <ContextMenuProvider onPasteDenied={defaultPasteDenied} {...options}>
           {children}
         </ContextMenuProvider>

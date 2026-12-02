@@ -8,6 +8,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -331,6 +332,43 @@ export function TriggerMenu({
 }: TriggerMenuProps): ReactNode {
   const menuRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const [effectiveMaxHeight, setEffectiveMaxHeight] = useState(maxHeight)
+
+  // 根据可视视口剩余空间约束浮层列表高度，防止移动端弹键盘后向上溢出被容器裁切。
+  useLayoutEffect(() => {
+    if (!trigger.opened || typeof window === "undefined") {
+      setEffectiveMaxHeight(maxHeight)
+      return
+    }
+    const update = () => {
+      const anchor = menuRef.current?.parentElement
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      const vv = window.visualViewport
+      const containerTop =
+        anchor
+          .closest<HTMLElement>(".tn-ws-main, .tn-aside-fullscreen, .mantine-Modal-content")
+          ?.getBoundingClientRect().top ??
+        vv?.offsetTop ??
+        0
+      const topEdge = Math.max(containerTop, vv?.offsetTop ?? 0) + 56
+      const bottomEdge = (vv?.offsetTop ?? 0) + (vv?.height ?? window.innerHeight) - 12
+      const available = position === "top" ? rect.top - topEdge : bottomEdge - rect.bottom
+      const headerReserve = header ? 44 : 16
+      const clamped = Math.max(96, Math.min(maxHeight, Math.floor(available - headerReserve)))
+      setEffectiveMaxHeight(clamped)
+    }
+    update()
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", update)
+    vv?.addEventListener("scroll", update)
+    window.addEventListener("resize", update)
+    return () => {
+      vv?.removeEventListener("resize", update)
+      vv?.removeEventListener("scroll", update)
+      window.removeEventListener("resize", update)
+    }
+  }, [trigger.opened, position, maxHeight, header])
 
   // 键盘移动高亮项时确保其位于滚动可视范围内。
   useEffect(() => {
@@ -372,7 +410,7 @@ export function TriggerMenu({
           {empty}
         </Text>
       ) : (
-        <ScrollArea.Autosize mah={maxHeight} type="auto">
+        <ScrollArea.Autosize mah={effectiveMaxHeight} type="auto">
           {trigger.items.map((item, i) => {
             const active = i === trigger.activeIndex
             return (
@@ -390,8 +428,8 @@ export function TriggerMenu({
                 onMouseDown={(e) => {
                   // 阻止输入框失焦，保证 replace 时焦点与选区不中断。
                   e.preventDefault()
-                  trigger.select(i)
                 }}
+                onClick={() => trigger.select(i)}
               >
                 {rule.renderItem(item, active)}
               </UnstyledButton>

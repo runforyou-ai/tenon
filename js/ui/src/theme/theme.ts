@@ -253,11 +253,19 @@ function base(m: LayoutMetrics): MantineThemeOverride {
       Indicator: { defaultProps: { zIndex: 1 } },
       Badge: { defaultProps: { variant: "light", radius: "sm", tt: "none", fw: 500 } },
       Modal: {
-        defaultProps: { centered: true, overlayProps: { backgroundOpacity: 0.4, blur: 2 } },
+        defaultProps: {
+          centered: true,
+          zIndex: 250,
+          overlayProps: { backgroundOpacity: 0.4, blur: 2 },
+          removeScrollProps: { noIsolation: true, allowPinchZoom: true },
+        },
         styles: { title: { fontWeight: 600 } },
       },
       Drawer: {
-        defaultProps: { overlayProps: { backgroundOpacity: 0.4, blur: 2 } },
+        defaultProps: {
+          overlayProps: { backgroundOpacity: 0.4, blur: 2 },
+          removeScrollProps: { noIsolation: true, allowPinchZoom: true },
+        },
         styles: { title: { fontWeight: 600 } },
       },
       Notification: { defaultProps: { withBorder: true } },

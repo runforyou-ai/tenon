@@ -43,8 +43,10 @@ export {
   buildAncestorPath,
   type CollectedContextMenu,
   collectContextMenuFromPath,
+  hasLongPressContextMenu,
   hasRegisteredContextMenu,
   registerContextMenu,
+  type UseContextMenuOptions,
   useContextMenu,
 } from "./registry"
 export { ContextMenuSheet, type ContextMenuSheetProps } from "./sheet"
