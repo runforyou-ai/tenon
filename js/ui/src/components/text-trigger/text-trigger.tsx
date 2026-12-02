@@ -345,7 +345,13 @@ export function TriggerMenu({
       if (!anchor) return
       const rect = anchor.getBoundingClientRect()
       const vv = window.visualViewport
-      const topEdge = (vv?.offsetTop ?? 0) + 60
+      const containerTop =
+        anchor
+          .closest<HTMLElement>(".tn-ws-main, .tn-aside-fullscreen, .mantine-Modal-content")
+          ?.getBoundingClientRect().top ??
+        vv?.offsetTop ??
+        0
+      const topEdge = Math.max(containerTop, vv?.offsetTop ?? 0) + 56
       const bottomEdge = (vv?.offsetTop ?? 0) + (vv?.height ?? window.innerHeight) - 12
       const available = position === "top" ? rect.top - topEdge : bottomEdge - rect.bottom
       const headerReserve = header ? 44 : 16

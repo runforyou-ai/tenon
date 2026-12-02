@@ -35,11 +35,13 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
   const [stackIds, setStackIds] = useState<string[]>([])
   const [query, setQuery] = useState("")
 
-  // 仅在抽屉打开或关闭时复位子菜单栈，防止父组件实时重渲染打断子菜单浏览。
+  // 抽屉关闭时复位子菜单栈，防止父组件实时重渲染打断当前子菜单浏览。
   useEffect(() => {
-    setStackIds([])
-    setQuery("")
-  }, [])
+    if (!opened) {
+      setStackIds([])
+      setQuery("")
+    }
+  }, [opened])
 
   const resolvedStack = useMemo(() => {
     const trail: SubmenuFrame[] = []
