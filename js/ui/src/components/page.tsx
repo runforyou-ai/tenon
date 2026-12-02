@@ -5,10 +5,11 @@
 
 import { ActionIcon, Anchor, Badge, Breadcrumbs, Group, Stack, Tabs, Text, Title, Tooltip } from "@mantine/core"
 import { IconArrowLeft, IconLayoutSidebarLeftExpand } from "@tabler/icons-react"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router"
 import { createContext, type ReactNode, useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useNavControl, useNavigation } from "../app/layout"
+import { normalizePath } from "../app/menu"
 import { useText } from "../i18n/i18n"
 
 const PageBreadcrumbsContext = createContext(true)
@@ -105,14 +106,20 @@ export function Page({
   const t = useText()
   const nav = useNavControl()
   const navigate = useNavigate()
+  const pathname = useRouterState({ select: (s) => normalizePath(s.location.pathname) })
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   const settingsPath = nav?.settingsPath
+  const onSettingsIndex = Boolean(settingsPath && pathname === normalizePath(settingsPath))
   const mobileSettingsBack =
-    nav?.mobile && nav.inSettings && settingsPath && !back ? () => void navigate({ to: settingsPath }) : undefined
+    nav?.mobile && nav.inSettings && settingsPath && !onSettingsIndex && !back
+      ? () => void navigate({ to: settingsPath })
+      : undefined
   const effectiveBack = back ?? mobileSettingsBack
   const backLabel = mobileSettingsBack ? t("tenon.workspace.back_to_settings") : t("tenon.common.back")
-  const showNavToggle = Boolean(nav && nav.hasNav !== false && !nav.open && !mobileSettingsBack)
+  const showNavToggle = Boolean(
+    nav && nav.hasNav !== false && !nav.open && !effectiveBack && !(nav.mobile && nav.inSettings),
+  )
   const crumbsByDefault = useContext(PageBreadcrumbsContext)
   const showCrumbs = breadcrumbs ?? crumbsByDefault
   const maw = width === "narrow" ? 720 : typeof width === "number" ? width : undefined

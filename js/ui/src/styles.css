@@ -569,6 +569,20 @@
   border-bottom: 1px solid color-mix(in srgb, var(--mantine-color-deep-orange-6) 30%, transparent);
 }
 
+@media (max-width: 47.99em) {
+  .tn-impersonation-banner {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+html:has(.tn-ws-shell[data-mobile]),
+html:has(.tn-ws-shell[data-mobile]) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .tn-ws-shell {
   display: flex;
   flex-direction: column;
@@ -578,8 +592,30 @@
 }
 
 .tn-ws-shell[data-mobile] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--tn-vv-top, 0px);
+  height: var(--tn-vh, 100dvh);
   padding-top: var(--tn-safe-top);
+  background: var(--tn-surface);
   overscroll-behavior-y: none;
+}
+
+.tn-ws-shell[data-mobile]::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--tn-safe-top);
+  background: var(--tn-surface);
+  z-index: 60;
+  pointer-events: none;
+}
+
+:root[data-tn-keyboard-open="true"] {
+  --tn-safe-bottom: 0px;
 }
 
 .tn-ws-banner {
@@ -941,6 +977,10 @@
   z-index: 20;
 }
 
+:root[data-tn-keyboard-open="true"] .tn-ws-shell[data-mobile] .tn-ws-mobile-bar {
+  display: none;
+}
+
 .tn-ws-mobile-tab {
   display: flex;
   flex: 1;
@@ -1040,6 +1080,7 @@
 }
 
 .tn-aside-fullscreen {
+  --tn-content-safe-bottom: 0px;
   height: var(--tn-vh, 100dvh);
   padding-top: var(--tn-safe-top);
   padding-bottom: var(--tn-safe-bottom);
@@ -1312,7 +1353,7 @@
 }
 
 @media (max-width: 47.99em) and (pointer: coarse) {
-  :is(.mantine-TextInput-input, .mantine-Textarea-input, .mantine-Select-input, .mantine-MultiSelect-input) {
+  :is(.mantine-Input-input, .mantine-PinInput-input, .mantine-Combobox-input, .mantine-Spotlight-search) {
     font-size: 16px;
   }
 }

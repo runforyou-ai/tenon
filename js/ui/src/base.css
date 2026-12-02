@@ -65,6 +65,7 @@
   --tn-safe-left: env(safe-area-inset-left, 0px);
   --tn-safe-right: env(safe-area-inset-right, 0px);
   --tn-vh: 100dvh;
+  --tn-vv-top: 0px;
   --tn-kb-height: 0px;
   --tn-mobile-bar-height: 56px;
   --tn-content-safe-bottom: var(--tn-safe-bottom);
@@ -332,10 +333,45 @@ fieldset:disabled .tn-active:active {
 
 /* 移动端底部抽屉（BottomSheet）与触屏动作表（ContextMenuSheet）。 */
 .tn-sheet .mantine-Drawer-content {
+  height: auto;
+  max-height: calc(var(--tn-vh, 100dvh) - var(--tn-safe-top) - 24px);
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
   background: var(--tn-surface);
   overflow: hidden;
+}
+
+.mantine-Modal-overlay,
+.mantine-Drawer-overlay {
+  touch-action: none;
+}
+
+@media (max-width: 47.99em) {
+  .mantine-Drawer-inner,
+  .mantine-Modal-inner {
+    top: var(--tn-vv-top, 0px);
+    bottom: auto;
+    height: var(--tn-vh, 100dvh);
+  }
+
+  .mantine-Modal-root:not([data-full-screen]) {
+    --modal-x-offset: 12px;
+  }
+
+  .mantine-Modal-root:not([data-full-screen]) .mantine-Modal-inner {
+    padding-top: calc(var(--tn-safe-top) + 12px);
+    padding-bottom: calc(var(--tn-safe-bottom) + 12px);
+  }
+
+  .mantine-Modal-root:not([data-full-screen]) .mantine-Modal-content {
+    max-height: calc(var(--tn-vh, 100dvh) - var(--tn-safe-top) - var(--tn-safe-bottom) - 24px);
+  }
+
+  .mantine-Modal-root[data-full-screen] .mantine-Modal-content {
+    --modal-content-height: var(--tn-vh, 100dvh);
+    padding-top: var(--tn-safe-top);
+    padding-bottom: var(--tn-safe-bottom);
+  }
 }
 
 .tn-sheet-surface {
@@ -362,7 +398,7 @@ fieldset:disabled .tn-active:active {
 }
 
 .tn-sheet-body {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -527,6 +563,13 @@ fieldset:disabled .tn-active:active {
   }
 }
 
+@media (max-width: 47.99em) {
+  .tn-page-tabs .mantine-Tabs-list {
+    padding-right: 24px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+}
+
 .tn-page-tabs .mantine-Tabs-tab {
   flex-shrink: 0;
 }
@@ -664,7 +707,8 @@ fieldset:disabled .tn-active:active {
 
   .tn-auth-split-main {
     align-items: flex-start;
-    padding-top: 64px;
+    padding-top: calc(64px + var(--tn-safe-top));
+    padding-bottom: calc(24px + var(--tn-safe-bottom));
   }
 }
 

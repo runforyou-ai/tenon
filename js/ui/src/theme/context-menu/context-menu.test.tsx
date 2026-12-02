@@ -12,7 +12,12 @@ import {
   resolveContextMenuContribution,
 } from "./model"
 import { buildPrimitiveSections } from "./primitives"
-import { collectContextMenuFromPath, registerContextMenu } from "./registry"
+import {
+  collectContextMenuFromPath,
+  hasLongPressContextMenu,
+  hasRegisteredContextMenu,
+  registerContextMenu,
+} from "./registry"
 
 const baseCss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../base.css"), "utf8")
 
@@ -241,6 +246,18 @@ describe("节点注册表与样式完整性", () => {
       expect(afterUnsub.contributions).toHaveLength(1)
       expect(afterUnsub.highlightTarget).toBe(outer)
       unsubOuter()
+
+      const bubble = new FakeElement() as unknown as HTMLElement
+      const unsubBubble = registerContextMenu(
+        bubble,
+        () => ({
+          sections: [{ id: "msg", entries: [{ type: "item", id: "copy", label: "复制", onSelect: () => {} }] }],
+        }),
+        { longPress: false },
+      )
+      expect(hasRegisteredContextMenu([bubble])).toBe(true)
+      expect(hasLongPressContextMenu([bubble])).toBe(false)
+      unsubBubble()
     } finally {
       globalThis.HTMLElement = origHTMLElement
     }

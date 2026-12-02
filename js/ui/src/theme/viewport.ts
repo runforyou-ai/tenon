@@ -5,13 +5,14 @@ import { useEffect, useSyncExternalStore } from "react"
 const KEYBOARD_THRESHOLD_PX = 80
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
 
-/** 根据窗口高度与 visualViewport 指标计算近似软键盘占用高度（像素），过滤低于阈值的浏览器地址栏伸缩。 */
-export function computeKeyboardHeight(innerHeight: number, visualHeight: number, offsetTop = 0): number {
-  const raw = innerHeight - visualHeight - offsetTop
+/** 根据窗口高度与 visualViewport 指标计算近似软键盘占用高度（像素），忽略双指缩放与低于阈值的地址栏伸缩。 */
+export function computeKeyboardHeight(innerHeight: number, visualHeight: number, scale = 1): number {
+  if (scale > 1.01) return 0
+  const raw = innerHeight - visualHeight
   return raw >= KEYBOARD_THRESHOLD_PX ? Math.round(raw) : 0
 }
 
-/** 订阅 window.visualViewport 变化并同步 --tn-vh、--tn-kb-height 与 data-tn-keyboard-open，返回清理函数。 */
+/** 订阅 window.visualViewport 变化并同步 --tn-vh、--tn-vv-top、--tn-kb-height 与 data-tn-keyboard-open，返回清理函数。 */
 export function installViewportMetrics(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return () => {}
@@ -19,17 +20,37 @@ export function installViewportMetrics(): () => void {
 
   const root = document.documentElement
   const vv = window.visualViewport
+  let rafId = 0
+  let settleTimer = 0
 
   const sync = () => {
     const height = vv ? vv.height : window.innerHeight
-    const kb = vv ? computeKeyboardHeight(window.innerHeight, vv.height, vv.offsetTop) : 0
+    const vvTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0
+    const kb = vv ? computeKeyboardHeight(window.innerHeight, vv.height, vv.scale) : 0
     root.style.setProperty("--tn-vh", `${Math.round(height)}px`)
+    root.style.setProperty("--tn-vv-top", `${vvTop}px`)
     root.style.setProperty("--tn-kb-height", `${kb}px`)
     if (kb > 0) {
       root.dataset.tnKeyboardOpen = "true"
     } else {
       delete root.dataset.tnKeyboardOpen
+      if (document.querySelector(".tn-ws-shell[data-mobile]") && window.scrollY !== 0) {
+        window.scrollTo(0, 0)
+      }
     }
+  }
+
+  const scheduleSettleSync = () => {
+    if (rafId) window.cancelAnimationFrame(rafId)
+    if (settleTimer) window.clearTimeout(settleTimer)
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0
+      sync()
+    })
+    settleTimer = window.setTimeout(() => {
+      settleTimer = 0
+      sync()
+    }, 150)
   }
 
   sync()
@@ -37,13 +58,20 @@ export function installViewportMetrics(): () => void {
   vv?.addEventListener("scroll", sync)
   window.addEventListener("resize", sync)
   window.addEventListener("orientationchange", sync)
+  document.addEventListener("focusin", scheduleSettleSync)
+  document.addEventListener("focusout", scheduleSettleSync)
 
   return () => {
+    if (rafId) window.cancelAnimationFrame(rafId)
+    if (settleTimer) window.clearTimeout(settleTimer)
     vv?.removeEventListener("resize", sync)
     vv?.removeEventListener("scroll", sync)
     window.removeEventListener("resize", sync)
     window.removeEventListener("orientationchange", sync)
+    document.removeEventListener("focusin", scheduleSettleSync)
+    document.removeEventListener("focusout", scheduleSettleSync)
     root.style.removeProperty("--tn-vh")
+    root.style.removeProperty("--tn-vv-top")
     root.style.removeProperty("--tn-kb-height")
     delete root.dataset.tnKeyboardOpen
   }

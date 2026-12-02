@@ -8,13 +8,49 @@ import {
   resolveContextMenuContribution,
 } from "./model"
 
-const resolvers = new WeakMap<HTMLElement, ContextMenuResolver>()
+/** useContextMenu 与 registerContextMenu 的配置项。 */
+export interface UseContextMenuOptions {
+  /** 是否启用上下文菜单解析器，默认 true。 */
+  enabled?: boolean
+  /** 触屏端是否响应长按弹出上下文菜单，设为 false 时保留浏览器原生选词，默认 true。 */
+  longPress?: boolean
+}
+
+interface RegisteredEntry {
+  resolver: ContextMenuResolver
+  isEnabled: () => boolean
+  allowsLongPress: () => boolean
+}
+
+const resolvers = new WeakMap<HTMLElement, RegisteredEntry>()
+
+function normalizeRegisterOptions(options: boolean | UseContextMenuOptions | undefined): {
+  isEnabled: () => boolean
+  allowsLongPress: () => boolean
+} {
+  if (typeof options === "boolean") {
+    return { isEnabled: () => options, allowsLongPress: () => true }
+  }
+  const enabled = options?.enabled ?? true
+  const longPress = options?.longPress ?? true
+  return { isEnabled: () => enabled, allowsLongPress: () => longPress }
+}
 
 /** 为 DOM 节点注册上下文菜单解析器，返回注销函数。 */
-export function registerContextMenu(element: HTMLElement, resolver: ContextMenuResolver): () => void {
-  resolvers.set(element, resolver)
+export function registerContextMenu(
+  element: HTMLElement,
+  resolver: ContextMenuResolver,
+  options?: boolean | UseContextMenuOptions,
+): () => void {
+  const normalized = normalizeRegisterOptions(options)
+  const entry: RegisteredEntry = {
+    resolver,
+    isEnabled: normalized.isEnabled,
+    allowsLongPress: normalized.allowsLongPress,
+  }
+  resolvers.set(element, entry)
   return () => {
-    if (resolvers.get(element) === resolver) {
+    if (resolvers.get(element) === entry) {
       resolvers.delete(element)
     }
   }
@@ -22,28 +58,42 @@ export function registerContextMenu(element: HTMLElement, resolver: ContextMenuR
 
 /**
  * 为任意 DOM 元素绑定上下文菜单解析器，返回稳定的 ref 回调。
- * 不额外包裹 DOM、不修改 user-select，内联 resolver 变化时不会触发重新绑定。
+ * 不额外包裹 DOM、不修改 user-select，内联 resolver 或开关变化时不会触发重新绑定。
  */
 export function useContextMenu<T extends HTMLElement = HTMLElement>(
   resolver: ContextMenuResolver | null | undefined,
-  enabled = true,
+  options: boolean | UseContextMenuOptions = true,
 ): RefCallback<T> {
+  const enabled = typeof options === "boolean" ? options : (options.enabled ?? true)
+  const longPress = typeof options === "boolean" ? true : (options.longPress ?? true)
   const resolverRef = useRef<ContextMenuResolver | null | undefined>(resolver)
   const enabledRef = useRef(enabled)
+  const longPressRef = useRef(longPress)
   resolverRef.current = resolver
   enabledRef.current = enabled
+  longPressRef.current = longPress
 
   const cleanupRef = useRef<(() => void) | null>(null)
-  const stableResolverRef = useRef<ContextMenuResolver>((snapshot) => {
-    if (!enabledRef.current || !resolverRef.current) return null
-    return resolverRef.current(snapshot)
+  const stableEntryRef = useRef<RegisteredEntry>({
+    resolver: (snapshot) => {
+      if (!enabledRef.current || !resolverRef.current) return null
+      return resolverRef.current(snapshot)
+    },
+    isEnabled: () => enabledRef.current && Boolean(resolverRef.current),
+    allowsLongPress: () => longPressRef.current,
   })
 
   return useCallback((node: T | null) => {
     cleanupRef.current?.()
     cleanupRef.current = null
     if (node) {
-      cleanupRef.current = registerContextMenu(node, stableResolverRef.current)
+      const entry = stableEntryRef.current
+      resolvers.set(node, entry)
+      cleanupRef.current = () => {
+        if (resolvers.get(node) === entry) {
+          resolvers.delete(node)
+        }
+      }
     }
   }, [])
 }
@@ -67,9 +117,9 @@ export function collectContextMenuFromPath(
 
   for (const node of path) {
     if (typeof HTMLElement === "undefined" || !(node instanceof HTMLElement)) continue
-    const resolver = resolvers.get(node)
-    if (!resolver) continue
-    const contribution = resolveContextMenuContribution(resolver(snapshot), node)
+    const entry = resolvers.get(node)
+    if (!entry?.isEnabled()) continue
+    const contribution = resolveContextMenuContribution(entry.resolver(snapshot), node)
     if (!contribution) continue
     contributions.push(contribution)
     if (!highlightDecided) {
@@ -89,8 +139,21 @@ export function collectContextMenuFromPath(
 export function hasRegisteredContextMenu(path: readonly EventTarget[]): boolean {
   if (typeof HTMLElement === "undefined") return false
   for (const node of path) {
-    if (node instanceof HTMLElement && resolvers.has(node)) {
-      return true
+    if (node instanceof HTMLElement) {
+      const entry = resolvers.get(node)
+      if (entry?.isEnabled()) return true
+    }
+  }
+  return false
+}
+
+/** 判断事件冒泡路径上是否存在启用了触屏长按手势的上下文菜单节点。 */
+export function hasLongPressContextMenu(path: readonly EventTarget[]): boolean {
+  if (typeof HTMLElement === "undefined") return false
+  for (const node of path) {
+    if (node instanceof HTMLElement) {
+      const entry = resolvers.get(node)
+      if (entry?.isEnabled() && entry.allowsLongPress()) return true
     }
   }
   return false

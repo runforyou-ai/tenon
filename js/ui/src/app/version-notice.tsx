@@ -4,7 +4,10 @@
 import { Affix, Button, Group, Paper, Text, Transition } from "@mantine/core"
 import type { ReactNode } from "react"
 import { useText } from "../i18n/i18n"
+import { useViewportMatch } from "../theme/viewport"
 import { useNewVersion } from "./version"
+
+const MOBILE_QUERY = "(max-width: 47.99em)"
 
 /** NewVersionNotice 的选项，交给 useNewVersion；测试中用来指定版本和地址。 */
 export interface NewVersionNoticeProps {
@@ -18,9 +21,12 @@ export interface NewVersionNoticeProps {
 export function NewVersionNotice(props: NewVersionNoticeProps): ReactNode {
   const v = useNewVersion(props)
   const t = useText()
+  const mobile = useViewportMatch(MOBILE_QUERY)
   return (
-    <Affix position={{ bottom: 16, right: 16 }}>
-      <Transition mounted={v.available} transition="slide-up">
+    <Affix
+      position={mobile ? { top: "calc(var(--tn-safe-top) + 12px)", left: 12, right: 12 } : { bottom: 16, right: 16 }}
+    >
+      <Transition mounted={v.available} transition={mobile ? "slide-down" : "slide-up"}>
         {(style) => (
           <Paper style={style} withBorder shadow="md" p="sm" radius="md" role="status">
             <Text size="sm">{t("tenon.version.available")}</Text>
