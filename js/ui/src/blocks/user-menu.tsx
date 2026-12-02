@@ -93,7 +93,7 @@ export function UserMenu({
             withBorder
             disabled={!statusColor}
           >
-            <Avatar src={avatar} size={30} radius="xl" color="brand">
+            <Avatar src={avatar} size={32} radius="xl" color="brand">
               {name?.slice(0, 1)}
             </Avatar>
           </Indicator>

@@ -30,7 +30,14 @@ export function NotificationsMenu({ source }: { source: NotificationsSource }): 
   return (
     <Popover width={360} position="bottom-end" opened={opened} onChange={setOpened}>
       <Popover.Target>
-        <Indicator disabled={n.unread === 0} label={n.unread > 99 ? "99+" : n.unread} size={16} offset={6} color="red">
+        <Indicator
+          display="inline-flex"
+          disabled={n.unread === 0}
+          label={n.unread > 99 ? "99+" : n.unread}
+          size={16}
+          offset={6}
+          color="red"
+        >
           <ActionIcon
             size={32}
             aria-label={

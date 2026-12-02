@@ -160,9 +160,11 @@ fieldset:disabled .tn-active:active {
 
 /* ———————————————— 用户菜单与面包屑 ———————————————— */
 
-/* 用户菜单：只有头像；菜单分成几段，配色是三格。 */
+/* 用户菜单：头像触发按钮以 flex 布局居中包裹状态点与头像；菜单分成几段，配色是三格。 */
 .tn-avatar {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
 }
 

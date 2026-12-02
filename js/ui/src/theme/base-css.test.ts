@@ -86,4 +86,11 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(baseCss).toContain("margin-inline-start: 6px;")
     expect(baseCss).toContain("--sc-height: var(--tn-control-height, 36px);")
   })
+
+  it(".tn-avatar 使用 flex 居中布局以消除内部行内基线留白", () => {
+    const match = baseCss.match(/\.tn-avatar\s*\{[^}]*\}/)
+    expect(match?.[0]).toContain("display: flex;")
+    expect(match?.[0]).toContain("align-items: center;")
+    expect(match?.[0]).toContain("justify-content: center;")
+  })
 })
