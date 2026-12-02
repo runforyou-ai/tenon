@@ -1,5 +1,5 @@
-// 多栏面板（Pane）：供 RailLayout / FrameLayout 下 staticData.fullBleed 的多栏工作台页面使用。
-// 提供与 --tn-rail-header（默认 52px）齐平的顶栏（PaneHeader）、带紧凑控件密度的工具条（PaneToolbar）、
+// 多栏面板（Pane）：供 WorkspaceShell / FrameLayout 下 staticData.fullBleed 的多栏工作台页面使用。
+// 提供与 --tn-ws-header（默认 52px）齐平的顶栏（PaneHeader）、带紧凑控件密度的工具条（PaneToolbar）、
 // 独立纵向滚动的正文区（PaneBody）以及支持鼠标拖拽、键盘微调和按账号持久化的栏宽调节（resizable）。
 
 import { ActionIcon, Box, Drawer, Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core"
@@ -241,14 +241,14 @@ export interface PaneHeaderProps {
   showNavToggle?: boolean | "toggle"
   /** 窄屏或内页返回按钮回调。 */
   back?: () => void
-  /** 是否锁定高度为 --tn-rail-header（52px），默认 true；窄屏需折行时传 false。 */
+  /** 是否锁定高度为 --tn-ws-header（52px），默认 true；窄屏需折行时传 false。 */
   fixed?: boolean
   className?: string
   style?: CSSProperties
   children?: ReactNode
 }
 
-/** 面板顶栏：与 RailLayout 的 --tn-rail-header（52px）齐平，统一水平内边距与底边线。 */
+/** 面板顶栏：与 WorkspaceShell 的 --tn-ws-header（52px）齐平，统一水平内边距与底边线。 */
 export function PaneHeader({
   title,
   subtitle,
@@ -268,12 +268,12 @@ export function PaneHeader({
     nav &&
     nav.hasNav !== false &&
     (showNavToggle === "toggle" ? (
-      <Tooltip label={t(nav.open ? "tenon.rail.collapse_nav" : "tenon.rail.expand_nav")} openDelay={350}>
+      <Tooltip label={t(nav.open ? "tenon.workspace.collapse_nav" : "tenon.workspace.expand_nav")} openDelay={350}>
         <ActionIcon
           variant="subtle"
           color="gray"
           onClick={nav.toggleNav}
-          aria-label={t(nav.open ? "tenon.rail.collapse_nav" : "tenon.rail.expand_nav")}
+          aria-label={t(nav.open ? "tenon.workspace.collapse_nav" : "tenon.workspace.expand_nav")}
         >
           {nav.open ? (
             <IconLayoutSidebarLeftCollapse size={18} stroke={1.6} />
@@ -284,8 +284,8 @@ export function PaneHeader({
       </Tooltip>
     ) : (
       !nav.open && (
-        <Tooltip label={t("tenon.rail.expand_nav")} openDelay={350}>
-          <ActionIcon variant="subtle" color="gray" onClick={nav.openNav} aria-label={t("tenon.rail.expand_nav")}>
+        <Tooltip label={t("tenon.workspace.expand_nav")} openDelay={350}>
+          <ActionIcon variant="subtle" color="gray" onClick={nav.openNav} aria-label={t("tenon.workspace.expand_nav")}>
             <IconLayoutSidebarLeftExpand size={18} stroke={1.6} />
           </ActionIcon>
         </Tooltip>
@@ -539,7 +539,10 @@ export function AsidePane({
       withCloseButton={false}
       transitionProps={compact ? { duration: 0 } : undefined}
     >
-      <Box h="100dvh" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <Box
+        className={compact ? "tn-aside-fullscreen" : "tn-aside-drawer"}
+        style={{ display: "flex", flexDirection: "column", minWidth: 0 }}
+      >
         {opened && children}
       </Box>
     </Drawer>

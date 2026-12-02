@@ -59,7 +59,7 @@ Tenon 应用网页前端的技术选型、目录结构和编码规范。`tenon i
 | 主题 `theme` | 样式预设、由品牌色生成主题、图标、配色切换 | `createUiTheme`、`UIProvider`、`ColorSchemeToggle` |
 | 应用骨架 `app` | 装配 Router、QueryClient 和会话，登录与权限检查，菜单，插槽，多标签，租户，新版本提示 | `createApp`、`requireAuth`、`Fill`、`TabsOutlet` |
 | 部件 `components` | Mantine 没有的部件 | `DataTable`、`useSchemaForm`、`Page`、`DescriptionList`、`confirm` |
-| 区块 `blocks` | 只描述样子的整块界面：布局、登录页的布局、错误页、用户菜单 | `FrameLayout`、`RailLayout`、`SiteLayout`、`CenteredAuthLayout`、`UserMenu` |
+| 区块 `blocks` | 只描述样子的整块界面：布局、登录页的布局、错误页、用户菜单 | `FrameLayout`、`WorkspaceShell`、`SiteLayout`、`CenteredAuthLayout`、`UserMenu` |
 | 功能 `features` | 框架功能的前端，模型和外观在一起 | `ResourcePage`、`SettingsPage`、`LoginForm`、`NotificationsMenu`、`QueuePanel` |
 
 基础组件直接用 Mantine。区块和功能互相不引用：布局不绑定身份、权限或租户，由应用把功能放进布局的参数或插槽，例如把 `LoginForm` 放进登录页的布局，见[布局与导航](layout.md)。

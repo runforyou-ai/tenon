@@ -1,5 +1,5 @@
 // 布局约定：一个布局读取导航模型和布局状态，把插槽放到自己的位置上；页面只往插槽中放内容，不关心当前是哪一种布局。
-// FrameLayout、RailLayout 等具体的布局（blocks/）按这个约定实现。
+// FrameLayout、WorkspaceShell 等具体的布局（blocks/）按这个约定实现。
 
 import { useMatches } from "@tanstack/react-router"
 import {
@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { createPortal } from "react-dom"
+import { useViewportMatch } from "../theme/viewport"
 import { useApp, useBreadcrumbs, useMenu, useOptionalApp, useSessionAccount } from "./app"
 import { type Badge, useBadgeOf } from "./badges"
 import type { Crumb, MenuItem } from "./menu"
@@ -72,8 +73,8 @@ export type SlotName =
   | "aside" // 右侧面板，有内容时才显示
   | "footer" // 内容区底部
   | "user-menu" // 用户菜单中，配色的下面
-  | "nav" // 二级导航：模块自己的面板，例如带数量的收件箱列表；有内容时 RailLayout 用它替换按路由生成的链接
-  | "nav-footer" // 二级导航底部：固定显示在 RailLayout 二级导航底部的附加项，例如垃圾箱、回收站或容量提示
+  | "nav" // 二级导航：模块自己的面板，例如带数量的收件箱列表；有内容时 WorkspaceShell 用它替换按路由生成的链接
+  | "nav-footer" // 二级导航底部：固定显示在 WorkspaceShell 二级导航底部的附加项，例如垃圾箱、回收站或容量提示
 
 // 插槽用 portal 实现：Slot 登记一个 DOM 元素，Fill 把内容 portal 进去。内容随页面自己的渲染更新，
 // 状态只在插槽或内容出现、消失时变化，不会因为渲染而反复通知。
@@ -163,13 +164,50 @@ export function useNavCollapseRequested(): boolean {
   return useSyncExternalStore(store.subscribe, requested, requested)
 }
 
+// 要求隐藏手机端底部导航栏的组件数：大于 0 时手机端隐藏底部栏并把底部安全区交由内容区消化。
+const hideMobileNavRequestsOf = perOwner(() => createStore(0))
+
+/**
+ * when 为 true 时临时隐藏手机端底部导航栏，恢复或组件卸载时还原（与 useCollapseNav 对称）。
+ * 适用于进入详情栈或全屏批量操作态。
+ */
+export function useHideMobileNav(when: boolean): void {
+  const app = useOptionalApp()
+  const store = app ? hideMobileNavRequestsOf(app) : undefined
+  useLayoutEffect(() => {
+    if (!when || !store) return
+    store.set(store.get() + 1)
+    return () => store.set(store.get() - 1)
+  }, [store, when])
+}
+
+/** 是否有组件用 useHideMobileNav 要求隐藏手机端底部导航栏。 */
+export function useMobileNavHiddenRequested(): boolean {
+  const store = hideMobileNavRequestsOf(useApp())
+  const requested = () => store.get() > 0
+  return useSyncExternalStore(store.subscribe, requested, requested)
+}
+
+/** 读取当前匹配路由中由最深层显式声明的 staticData.hideMobileNav 布尔值。 */
+export function useRouteHideMobileNav(): boolean | undefined {
+  return useMatches({
+    select: (matches) => {
+      for (let i = matches.length - 1; i >= 0; i--) {
+        const value = matches[i]?.staticData?.hideMobileNav
+        if (typeof value === "boolean") return value
+      }
+      return undefined
+    },
+  })
+}
+
 // ———————————————————————————— 布局状态 ————————————————————————————
 
 /** 布局状态。collapsed、navCollapsedByModule、tabs 按账号保存。 */
 export interface LayoutState {
   /** 侧栏收起为图标。 */
   collapsed: boolean
-  /** RailLayout 各模块独立的二级导航收起状态，键为模块菜单项 id。 */
+  /** WorkspaceShell 各模块独立的二级导航收起状态，键为模块菜单项 id。 */
   navCollapsedByModule?: Record<string, boolean>
   /** 用户打开了多标签（布局开启了多标签时才有意义），默认打开。 */
   tabs: boolean
@@ -249,27 +287,32 @@ export function useRailSectionState(
   return [opened, setOpened]
 }
 
-/** 是否是窄屏（默认宽度小于 Mantine 的 sm 断点 48em）：布局据此把主导航收进抽屉。 */
-export function useNarrow(query = "(max-width: 47.99em)"): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mql = window.matchMedia?.(query)
-      mql?.addEventListener("change", onChange)
-      return () => mql?.removeEventListener("change", onChange)
-    },
-    () => window.matchMedia?.(query).matches ?? false,
-    () => false,
-  )
+/** 是否是窄屏（默认宽度小于 Mantine 的 sm 断点 48em）；传 false 时始终返回 false。 */
+export function useNarrow(query: string | false = "(max-width: 47.99em)"): boolean {
+  return useViewportMatch(query)
 }
 
-/** 导航栏的展开状态与切换操作，由 RailLayout 等布局提供给页面使用。 */
+/** 工作区壳层的响应式形态：桌面双栏、平板紧凑抽屉、手机底部导航。 */
+export type LayoutMode = "desktop" | "compact" | "mobile"
+
+/** 导航栏的展开状态、响应式形态与切换操作，由 WorkspaceShell 等布局提供给页面使用。 */
 export interface NavControl {
   /** 当前模块是否存在二级导航。 */
   hasNav?: boolean
-  /** 导航栏当前是否展开（窄屏时表示抽屉是否打开）。 */
+  /** 导航栏当前是否展开（窄屏/手机时表示抽屉是否打开）。 */
   open: boolean
-  /** 当前是否处于窄屏抽屉模式。 */
+  /** 当前是否处于窄屏抽屉模式（平板紧凑与手机形态均为 true）。 */
   compact: boolean
+  /** 当前布局所处的三态响应式形态。 */
+  mode: LayoutMode
+  /** 当前是否处于手机底部导航模式。 */
+  mobile: boolean
+  /** 手机模式下底部导航栏当前是否显示。 */
+  mobileNavVisible: boolean
+  /** 当前是否处于设置模块内。 */
+  inSettings?: boolean
+  /** 设置模块首页路径（供手机设置子页直接返回设置目录）。 */
+  settingsPath?: string
   /** 展开导航栏（窄屏时打开抽屉）。 */
   openNav(): void
   /** 收起导航栏（窄屏时关闭抽屉）。 */
@@ -288,4 +331,32 @@ export function NavControlProvider({ value, children }: { value: NavControl; chi
 /** 读取当前布局的导航栏展开状态与切换操作；不在支持的布局内时返回 undefined。 */
 export function useNavControl(): NavControl | undefined {
   return useContext(NavControlContext)
+}
+
+/** useLayoutMode 返回的当前响应式形态。 */
+export interface LayoutModeState {
+  mode: LayoutMode
+  compact: boolean
+  mobile: boolean
+  mobileNavVisible: boolean
+}
+
+/** 读取当前工作区的响应式形态（桌面、平板紧凑、手机）；不在 WorkspaceShell 内时按视口断点推断。 */
+export function useLayoutMode(): LayoutModeState {
+  const nav = useNavControl()
+  const fallbackMobile = useViewportMatch("(max-width: 47.99em)")
+  if (nav) {
+    return {
+      mode: nav.mode,
+      compact: nav.compact,
+      mobile: nav.mobile,
+      mobileNavVisible: nav.mobileNavVisible,
+    }
+  }
+  return {
+    mode: fallbackMobile ? "mobile" : "desktop",
+    compact: fallbackMobile,
+    mobile: fallbackMobile,
+    mobileNavVisible: false,
+  }
 }

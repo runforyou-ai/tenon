@@ -367,6 +367,29 @@ export function normalizeContextMenu(
     .map((x) => x.section)
 }
 
+/** 按关键词过滤规范化菜单项列表（匹配普通项、单选分组及快捷动作条文案）。 */
+export function filterContextMenuEntries(
+  entries: readonly NormalizedContextMenuEntry[],
+  query: string,
+): readonly NormalizedContextMenuEntry[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return entries
+  return entries.filter((child) => {
+    if (child.type === "radio-group") {
+      return (
+        child.label?.toLowerCase().includes(needle) || child.options.some((o) => o.label.toLowerCase().includes(needle))
+      )
+    }
+    if (child.type === "action-row") {
+      return (
+        child.label?.toLowerCase().includes(needle) ||
+        child.items.some((item) => item.label.toLowerCase().includes(needle))
+      )
+    }
+    return child.label.toLowerCase().includes(needle)
+  })
+}
+
 /** 将跨平台快捷键描述格式化为当前平台展示文案，例如 Mod+C -> ⌘C 或 Ctrl+C。 */
 export function formatShortcut(shortcut: string, isMac: boolean): string {
   const parts = shortcut

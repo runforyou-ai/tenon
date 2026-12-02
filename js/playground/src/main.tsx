@@ -52,7 +52,6 @@ import {
   PeriodPicker,
   periodSearch,
   QueuePanel,
-  RailLayout,
   ResourceFormPage,
   ResourcePage,
   RouteError,
@@ -74,6 +73,7 @@ import {
   useLanguage,
   useMenuBadge,
   usePeriod,
+  WorkspaceShell,
 } from "@tenon/ui"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { createRoot } from "react-dom/client"
@@ -442,30 +442,27 @@ async function* progress(): AsyncIterable<{ event: string; data: OperationLike }
   }
 }
 
-// ———————————————————————————— RailLayout 和 comfortable 预设 ————————————————————————————
+// ———————————————————————————— WorkspaceShell 和 comfortable 预设 ————————————————————————————
 
 function RailShell(): ReactNode {
   // 徽标：收件箱的待回复数显示在图标栏，“全部”的数量显示在二级导航中
   useMenuBadge("/_app/t/$tenant/inbox", 8)
   useMenuBadge("/_app/content/items", 3)
   return (
-    <RailLayout
+    <WorkspaceShell
       title="Acme"
-      user={
-        <UserMenu
-          name="韩梅梅"
-          email="hanmeimei@acme.cn"
-          position="right-end"
-          statusColor="green"
-          items={[{ label: "个人资料", icon: <IconUser size={16} />, to: "/settings/profile" }]}
-          logout={async () => {}}
-        />
-      }
+      account={{
+        name: "韩梅梅",
+        email: "hanmeimei@acme.cn",
+        statusColor: "green",
+        items: [{ label: "个人资料", icon: <IconUser size={16} />, to: "/settings/profile" }],
+        logout: async () => {},
+      }}
     />
   )
 }
 
-/** RailLayout 中的内页：工单详情，标题左边的返回回到收件箱。 */
+/** WorkspaceShell 中的内页：工单详情，标题左边的返回回到收件箱。 */
 function TicketDetail(): ReactNode {
   const navigate = useNavigate()
   const { tenant } = useParams({ strict: false }) as { tenant: string }
@@ -476,7 +473,7 @@ function TicketDetail(): ReactNode {
   )
 }
 
-/** RailLayout 中页面的占位。 */
+/** WorkspaceShell 中页面的占位。 */
 function RailPlaceholder({ title }: { title: string }): ReactNode {
   return (
     <Page title={title}>
@@ -824,7 +821,7 @@ function Site(): ReactNode {
             FrameLayout
           </Button>
           <Button size="sm" component="a" href="/rail/">
-            RailLayout
+            WorkspaceShell
           </Button>
         </>
       }
@@ -907,7 +904,7 @@ function siteApp() {
 
 // ———————————————————————————— 入口 ————————————————————————————
 
-// 布局的演示各用一套预设：/frame/ 是 FrameLayout 和 compact，/rail/ 是 RailLayout 和 comfortable，
+// 布局的演示各用一套预设：/frame/ 是 FrameLayout 和 compact，/rail/ 是 WorkspaceShell 和 comfortable，
 // 其余是 SiteLayout、DocsLayout 和 spacious；登录页（/login/）用默认的 comfortable。
 const path = location.pathname
 const demos = { frame: frameApp, rail: railApp, login: loginApp }

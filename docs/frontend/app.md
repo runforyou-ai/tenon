@@ -148,7 +148,7 @@ export const theme = createUiTheme({ preset: "compact", primary: "blue-gray" })
 
 ```tsx
 <TimeZoneProvider zone={user.data?.time_zone}>
-  <RailLayout title="Acme" />
+  <WorkspaceShell title="Acme" />
 </TimeZoneProvider>
 ```
 
@@ -179,7 +179,10 @@ export const Route = createFileRoute("/_app/articles/")({
 | `menu` | `false` 时不出现在菜单中 |
 | `tab` | `false` 时不进入[多标签](layout.md#tabs) |
 | `fullBleed` | `true` 时页面铺满布局的内容区，写在模块的路由上时模块下的页面都铺满，见[铺满的模块](layout.md#full-bleed) |
-| `navDefaultCollapsed` | `true` 时在 `RailLayout` 中默认收起该模块的二级导航，按账号记住用户展开/收起选择 |
+| `mobileTitle` | 手机端底部导航栏显示的短标题，省略时回退为 `title` |
+| `mobileTab` | `false` 时在手机端收进“更多”页，不占用底部导航槽位 |
+| `hideMobileNav` | 显式控制手机端底部导航栏显隐（由最深层匹配路由生效） |
+| `navDefaultCollapsed` | `true` 时在 `WorkspaceShell` 中默认收起该模块的二级导航，按账号记住用户展开/收起选择 |
 
 页面不出现在菜单中的原因：没有 `title`；`menu: false`；自己引入了路径参数（例如 `/articles/$id`）；当前用户缺少 `permission`。路径参数来自上级路由时（例如 `/t/$tenant`），当前地址中有这个参数才出现，见[租户](layout.md#tenants)。
 
@@ -280,7 +283,7 @@ return can("articles:write") && <Button>写文章</Button>
 
 `tenon()` 插件在构建时把 `version.json` 写入 `dist/client` 并把版本号注入代码。页面每 60 秒、切回前台、网络恢复以及动态资源预加载失败（`vite:preloadError`）时读取它，版本号不同时在右下角提示刷新。
 
-- `FrameLayout` 和 `RailLayout` 已经包含 `NewVersionNotice`，其他布局需要时自己放一个；自己画提示用 `useNewVersion()`。
+- `FrameLayout` 和 `WorkspaceShell` 已经包含 `NewVersionNotice`，其他布局需要时自己放一个；自己画提示用 `useNewVersion()`。
 - 业务侧维持长连接（例如实时通道 WebSocket 断线重连）时，调用 `checkNewVersion()` 立即触发一次检查；通知中心（`useNotifications`）的 SSE 事件流重连后自动调用它。
 - 版本号默认取环境变量 `TENON_BUILD_VERSION`，没有时每次构建随机生成；也可以用 `tenon({ version: commit })` 传入。
 - 开发模式下不检查。
@@ -326,7 +329,7 @@ const app = createApp({ /* …… */ })
 bindPWA(app)
 ```
 
-- `FrameLayout` 和 `RailLayout` 传入 `titleBadge` 时自动通过 `useAppBadge` 同步桌面宿主与浏览器 PWA 图标未读红点；自行控制角标时调用 `setAppBadge(count)`。
+- `FrameLayout` 和 `WorkspaceShell` 传入 `titleBadge` 时自动通过 `useAppBadge` 同步桌面宿主与浏览器 PWA 图标未读红点；自行控制角标时调用 `setAppBadge(count)`。
 - 发送系统通知时调用 `showNotification({ title, body, path })`：在桌面宿主中委托给 `host().notify`，在浏览器中优先经活跃 Service Worker 展示以支持后台唤醒并跳转 `path`。
 - 需要后台浏览器 Web Push 时，调用 `isWebPushSupported()`、`getWebPushSubscription()`、`subscribeWebPush(vapidPublicKey)` 与 `unsubscribeWebPush()` 管理订阅并同步服务端，见[浏览器推送](../features/push.md#web-push)。
 - 始终保持 `sw.js` 只处理激活、`push` 展示与 `notificationclick`，不在 Service Worker 中缓存 HTML 或接口响应。

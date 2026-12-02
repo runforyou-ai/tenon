@@ -1,4 +1,4 @@
-// ImpersonationBanner：代为登录状态提示条，放在 RailLayout 或 FrameLayout 的 banner 插槽中。
+// ImpersonationBanner：代为登录状态提示条，放在 WorkspaceShell 或 FrameLayout 的 banner 插槽中。
 // 使用 deep-orange 注意色，醒目标出当前操作者、目标成员、锁定租户与只读状态，并提供退出按钮。
 
 import { Badge, Button, Group, Text } from "@mantine/core"

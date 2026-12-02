@@ -25,7 +25,7 @@ export interface TimeZoneProviderProps {
  * 资源表单的日期时间输入框都按它换算。时区在登录后读取，放在布局外层：
  *
  *	<TimeZoneProvider zone={me.data?.time_zone}>
- *	  <RailLayout … />
+ *	  <WorkspaceShell … />
  *	</TimeZoneProvider>
  *
  * 不在任何 TimeZoneProvider 中、或者 zone 为空时，按浏览器的时区。

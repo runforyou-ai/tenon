@@ -17,6 +17,8 @@ export interface RouteInfo {
 export interface MenuItem {
   id: string
   title: string
+  /** 手机端底部导航栏使用的短标题。 */
+  mobileTitle?: string
   icon?: string
   /** 页面的路径；分组的路径是它自己的路由的路径。上级路由的路径参数已经填上当前地址中的值。 */
   path: string
@@ -26,8 +28,10 @@ export interface MenuItem {
   badge?: number | string | boolean
   /** 点击菜单项跳转时从当前地址保留的查询参数名（继承自模块父路由）。 */
   preserveSearch?: readonly string[]
-  /** RailLayout 中该模块的二级导航默认收起状态，未配置时默认展开。 */
+  /** WorkspaceShell 中该模块的二级导航默认收起状态，未配置时默认展开。 */
   navDefaultCollapsed?: boolean
+  /** false 时在手机端收进“更多”页，不占用底部导航栏槽位。 */
+  mobileTab?: boolean
   children?: MenuItem[]
 }
 
@@ -121,10 +125,12 @@ export function buildMenu(
       const filled = fill(r) ?? { path: r.path }
       const preserveSearch = r.staticData?.preserveSearch ?? inheritedSearch
       const item: MenuItem = { id: r.id, title: r.staticData?.title ?? "", path: normalizePath(filled.path) }
+      if (r.staticData?.mobileTitle) item.mobileTitle = r.staticData.mobileTitle
       if (filled.params) item.params = filled.params
       if (r.staticData?.icon) item.icon = r.staticData.icon
       if (preserveSearch?.length) item.preserveSearch = preserveSearch
       if (r.staticData?.navDefaultCollapsed) item.navDefaultCollapsed = true
+      if (r.staticData?.mobileTab === false) item.mobileTab = false
       const badge = badges.get(r.id)
       if (badge !== undefined) item.badge = badge
       if (children.has(r.id)) {
@@ -146,6 +152,17 @@ export function firstPage(items: readonly MenuItem[]): string | undefined {
     if (path) return path
   }
   return undefined
+}
+
+/** 按关键词过滤菜单树，仅保留标题匹配或包含匹配子项的分组。 */
+export function filterMenuItems(items: readonly MenuItem[], q: string): MenuItem[] {
+  const query = q.trim().toLowerCase()
+  if (!query) return [...items]
+  return items.flatMap((item) => {
+    if (!item.children) return item.title.toLowerCase().includes(query) ? [item] : []
+    const children = filterMenuItems(item.children, query)
+    return children.length > 0 ? [{ ...item, children }] : []
+  })
 }
 
 /** 由当前匹配到的路由生成面包屑：带 title 的路由，去掉相邻的重复。 */

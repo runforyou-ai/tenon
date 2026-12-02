@@ -27,7 +27,7 @@ export interface PageBreadcrumbsProps {
 }
 
 /**
- * 布局决定其中的页面默认是否显示面包屑，例如 RailLayout 的设置中二级导航已经标出了位置，面包屑是多余的。
+ * 布局决定其中的页面默认是否显示面包屑，例如 WorkspaceShell 的设置中二级导航已经标出了位置，面包屑是多余的。
  * 页面的 breadcrumbs 仍可以单独打开或关掉。
  */
 export function PageBreadcrumbs({ show, children }: PageBreadcrumbsProps): ReactNode {
@@ -73,7 +73,7 @@ export interface PageProps {
   description?: ReactNode
   /** 右侧的操作，例如“新建”按钮。 */
   actions?: ReactNode
-  /** 标题上面的面包屑（来自路由的标题）。默认显示，所在的布局用 PageBreadcrumbs 关掉时不显示（例如 RailLayout 的设置中）。 */
+  /** 标题上面的面包屑（来自路由的标题）。默认显示，所在的布局用 PageBreadcrumbs 关掉时不显示（例如 WorkspaceShell 的设置中）。 */
   breadcrumbs?: boolean
   /** 标题左边的返回按钮：点击时调用它，例如内页（团队的成员页）返回列表。不设置时没有返回按钮。 */
   back?: () => void
@@ -104,9 +104,15 @@ export function Page({
 }: PageProps): ReactNode {
   const t = useText()
   const nav = useNavControl()
+  const navigate = useNavigate()
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
-  const showNavToggle = Boolean(nav && nav.hasNav !== false && !nav.open)
+  const settingsPath = nav?.settingsPath
+  const mobileSettingsBack =
+    nav?.mobile && nav.inSettings && settingsPath && !back ? () => void navigate({ to: settingsPath }) : undefined
+  const effectiveBack = back ?? mobileSettingsBack
+  const backLabel = mobileSettingsBack ? t("tenon.workspace.back_to_settings") : t("tenon.common.back")
+  const showNavToggle = Boolean(nav && nav.hasNav !== false && !nav.open && !mobileSettingsBack)
   const crumbsByDefault = useContext(PageBreadcrumbsContext)
   const showCrumbs = breadcrumbs ?? crumbsByDefault
   const maw = width === "narrow" ? 720 : typeof width === "number" ? width : undefined
@@ -121,11 +127,11 @@ export function Page({
             <div className="tn-page-heading">
               <Group gap={6} wrap="nowrap">
                 {showNavToggle && nav && (
-                  <Tooltip label={t("tenon.rail.expand_nav")} openDelay={350}>
+                  <Tooltip label={t("tenon.workspace.expand_nav")} openDelay={350}>
                     <ActionIcon
                       variant="subtle"
                       color="gray"
-                      aria-label={t("tenon.rail.expand_nav")}
+                      aria-label={t("tenon.workspace.expand_nav")}
                       onClick={nav.openNav}
                       ml={-6}
                     >
@@ -133,12 +139,12 @@ export function Page({
                     </ActionIcon>
                   </Tooltip>
                 )}
-                {back && (
+                {effectiveBack && (
                   <ActionIcon
                     variant="subtle"
                     color="gray"
-                    aria-label={t("tenon.common.back")}
-                    onClick={back}
+                    aria-label={backLabel}
+                    onClick={effectiveBack}
                     ml={showNavToggle ? undefined : -6}
                   >
                     <IconArrowLeft size={20} stroke={1.6} />

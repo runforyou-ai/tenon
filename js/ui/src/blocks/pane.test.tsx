@@ -55,14 +55,34 @@ describe("PaneHeader", () => {
     const noop = () => {}
     const collapsed = render(
       <NavControlProvider
-        value={{ hasNav: true, open: false, compact: false, openNav: noop, closeNav: noop, toggleNav: noop }}
+        value={{
+          hasNav: true,
+          open: false,
+          compact: false,
+          mode: "desktop",
+          mobile: false,
+          mobileNavVisible: false,
+          openNav: noop,
+          closeNav: noop,
+          toggleNav: noop,
+        }}
       >
         <PaneHeader title="消息" showNavToggle="toggle" />
       </NavControlProvider>,
     )
     const expanded = render(
       <NavControlProvider
-        value={{ hasNav: true, open: true, compact: false, openNav: noop, closeNav: noop, toggleNav: noop }}
+        value={{
+          hasNav: true,
+          open: true,
+          compact: false,
+          mode: "desktop",
+          mobile: false,
+          mobileNavVisible: false,
+          openNav: noop,
+          closeNav: noop,
+          toggleNav: noop,
+        }}
       >
         <PaneHeader title="消息" showNavToggle="toggle" />
       </NavControlProvider>,

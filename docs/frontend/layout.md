@@ -1,6 +1,6 @@
 # 布局与导航
 
-后台的布局、侧栏菜单、页面的标题区、多标签和租户切换。`FrameLayout` 是顶栏加侧栏菜单，可以开启多标签，适合表格和表单多的后台；`RailLayout` 是模块图标栏加二级导航，适合以模块切换为主的控制台。官网和文档站见[官网与文档站](site.md)。
+后台的布局、侧栏菜单、页面的标题区、多标签和租户切换。`FrameLayout` 是顶栏加侧栏菜单，可以开启多标签，适合表格和表单多的后台；`WorkspaceShell` 是桌面左轨、平板抽屉与手机底部导航的自适应工作区外壳，适合以模块切换为主的控制台与工作台。官网和文档站见[官网与文档站](site.md)。
 
 包：`@tenon/ui`。
 
@@ -51,7 +51,7 @@ export const Route = createFileRoute("/_app/orders")({
 - 带 `title` 的路由按路由树嵌套，跳过没有标题的布局路由，同级按 `order`、再按路径排序。有子页面的路由是可以展开的分组。
 - 页面不出现在菜单中的情况：没有 `title`；用户没有 `permission`；`menu: false`；路由自己引入了路径参数（例如详情页 `/articles/$id`）。菜单高亮当前页面最近的、在菜单中的上级；要让详情页高亮列表，把它们放在同一个布局路由下：`articles.tsx` 写 `staticData`，列表是 `articles/index.tsx`，详情页是 `articles/$id.tsx`。分组中没有可以进入的页面时，分组也不出现。路径参数来自上级路由时，链接填上当前地址中的值，见[租户](#entering-tenants)。
 - `icon` 是 `defaultIcons` 中的名称，例如 `home`、`dashboard`、`article`、`users`、`settings`、`order`；写错的名称显示为空心圆。其他 [Tabler 图标](https://tabler.io/icons)通过 `UIProvider` 的 `icons` 增加：`<UIProvider theme={theme} icons={{ delivery: IconTruckDelivery }}>`。
-- 菜单项的徽标（例如未读数）用 `useMenuBadge("/_app/notifications", unread)` 登记，第一个参数是页面或模块的路由 id；组件卸载、值为 0 或空时去掉。`RailLayout` 把模块的徽标显示在图标栏中图标的右上角。
+- 菜单项的徽标（例如未读数）用 `useMenuBadge("/_app/notifications", unread)` 登记，第一个参数是页面或模块的路由 id；组件卸载、值为 0 或空时去掉。`WorkspaceShell` 把模块的徽标显示在桌面图标栏与手机底部导航图标的右上角。
 
 <a id="search"></a>
 ### 页面搜索
@@ -69,7 +69,7 @@ export const Route = createFileRoute("/_app/orders")({
 </Fill>
 ```
 
-插槽有 `actions`（顶栏中，`actions` 参数之前）、`aside`（右侧面板，有内容时才出现）、`footer`（内容区底部）、`user-menu`（`UserMenu` 中配色的下面）、`nav` 和 `nav-footer`（`RailLayout` 的二级导航主区与固定底栏，见[铺满的模块](#full-bleed)）。同一个插槽中的内容按放入的顺序排列；内容仍在页面自己的组件树中，随页面一起更新。
+插槽有 `actions`（顶栏中，`actions` 参数之前）、`aside`（右侧面板，有内容时才出现）、`footer`（内容区底部）、`user-menu`（`UserMenu` 中配色的下面）、`nav` 和 `nav-footer`（`WorkspaceShell` 的二级导航主区与固定底栏，见[铺满的模块](#full-bleed)）。同一个插槽中的内容按放入的顺序排列；内容仍在页面自己的组件树中，随页面一起更新。
 
 <a id="menus"></a>
 ### 顶栏菜单：`UserMenu`、`NotificationsMenu`、`OperationsMenu`
@@ -222,25 +222,37 @@ export const Route = createFileRoute("/t/$tenant")({
 
 租户布局路由的 `beforeLoad` 通过 `queryClient.ensureQueryData` 读取当前租户元数据且组件直接用 `Route.useLoaderData()` 使用时，为该查询设置 `gcTime: Number.POSITIVE_INFINITY`（并在命中缓存时按 `staleTime` 在后台保鲜），让租户信息在当前会话期内常驻缓存，持续放行子路由切换。
 
-<a id="rail-layout"></a>
-## 用 `RailLayout` 搭建双栏导航
+<a id="workspace-shell"></a>
+## 用 `WorkspaceShell` 搭建多端自适应工作区
 
-`tenon add frontend --layout rail` 生成的布局路由用 `RailLayout`：最左侧是模块的图标栏，旁边是当前模块的二级导航。设置入口固定在图标栏底部（`railBottom` 下方、用户菜单上方），用户菜单放个人快捷项、配色切换与退出登录：
+`tenon add frontend --layout rail` 生成的布局路由用 `WorkspaceShell`：桌面端是左侧模块图标栏加二级导航，平板端将二级导航收进抽屉，手机端切换为底部导航栏并把溢出模块、设置入口与账号整合进「我的/更多」一级视图：
 
 ```tsx
-<RailLayout
+<WorkspaceShell
   title="Acme"
-  user={<UserMenu name={user.data?.name} position="right-end" logout={logout}
-    items={[{ label: "个人资料", icon: <IconUser size={16} />, to: "/settings/profile" }]} />}
+  account={{
+    name: user.data?.name,
+    logout,
+    items: [{ label: "个人资料", icon: <IconUser size={16} />, to: "/settings/profile" }],
+  }}
 />
 ```
 
-- 导航与 `FrameLayout` 一样来自[路由的 `staticData`](#menu)。第一级是模块，在图标栏中；模块下的页面和分组在二级导航中。
-- 在模块父路由的 `staticData` 中设置 `preserveSearch: ["preset", "from", "to", ...]` 后，模块内切换二级导航页面时自动保留这些查询参数，适合多张报表共享时间与筛选条件。
-- `settings`（默认 `/settings`）对应的设置模块固定在图标栏底部（用户菜单上方），受路由权限控制，无可见子页时自动隐藏；点击跳转到当前用户有权限的第一个设置页。设置页不显示面包屑，内页用 `Page` 的 `back` 返回。
-- 图标栏的标志下方、底部支持 `railTop`、`railBottom` 扩展（例如全局搜索按钮）；`headerHeight`（默认 52px）写入 `--tn-rail-header`，供各栏顶栏齐平。
-- 窄屏（`compactQuery`，默认 `max-width: 48em`）时二级导航是抽屉，点击导航项后自动关闭。内容区最宽 `maxWidth`（默认 1152px），图标栏宽 `railWidth`（默认 56px），二级导航宽 `navWidth`（默认 260px）；设置页可经 `settingsNavWidth` 单独指定宽度，默认沿用 `navWidth`，并可传 `settingsSearch` 显示搜索框。`RailLayout` 没有多标签。
-- 二级导航的收起状态按模块与账号保存，模块可在路由 `staticData` 中通过 `navDefaultCollapsed: true` 默认收起二级导航，页面可用 `useNavControl()` 读取展开状态并触发切换；没有子菜单且未使用 `<Fill name="nav">` 的单页模块自动隐藏二级导航。
+- 导航来自[路由的 `staticData`](#menu)，支持 `mobileTitle`（手机短标题）、`mobileTab: false`（收进「更多」）与 `hideMobileNav`（显式控制手机底栏显隐）。
+- 父路由设置 `preserveSearch` 后，同模块切换页面时自动保留对应查询参数。
+- `settings`（默认 `/settings`）固定在桌面图标栏底部与手机「我的/更多」入口中；入口页使用 `<SettingsIndex />`，桌面跳转首个有权限子页，手机展示分组目录页。
+- `search` 与 `utilities` 分别放置全局搜索与后台工具入口；`headerHeight`（默认 52px）写入 `--tn-ws-header`。
+- 三态断点由 `compactQuery`（平板抽屉，默认 `(max-width: 63.99em)`）与 `mobileQuery`（手机底栏，默认 `(max-width: 47.99em)`，传 `false` 关闭）控制；`mobileMaxTabs`（默认 5）限制底栏槽位数，进入详情或设置子页时默认自动隐藏底栏（`mobileAutoHideOnDetail`）。
+- 二级导航的收起状态按模块与账号保存，支持 `navDefaultCollapsed`、`useNavControl()`、`useLayoutMode()` 与 `useHideMobileNav(when)`。
+
+<a id="master-detail"></a>
+### 主从栈与响应原语：`MasterDetail`、`BottomSheet`、`ResponsivePanel`、`ActionMenu`
+
+多栏工作台列表与详情使用 `<MasterDetail hasDetail={Boolean(id)} master={…} detail={…} />`：桌面端并排可调宽，窄屏与手机端切为单栏栈，利用 React `<Activity>` 保活列表状态与滚动位置，进入详情时自动隐藏手机底部栏。
+
+- `BottomSheet` 提供统一顶圆角、拖拽条与底部安全区适配的底部抽屉。
+- `ResponsivePanel` 在桌面呈现为 `Popover`，在手机自动切换为 `BottomSheet`。
+- `ActionMenu` 接收声明式动作分组，在桌面呈现为下拉菜单，在手机自动切换为支持级联子菜单与搜索的底部动作表。
 
 <a id="full-bleed"></a>
 ### 铺满的模块：`fullBleed`、`nav` 插槽和 `useCollapseNav`
@@ -271,13 +283,13 @@ function Inbox() {
 ```
 
 - `fullBleed: true` 的页面没有最大宽度、内边距和面包屑，高度占满内容区。内容区本身不滚动，页面中的各栏自己滚动。写在模块的路由上时，模块下的页面都铺满。`FrameLayout` 同样支持它。
-- `<Fill name="nav">` 有内容时，二级导航显示它，替换按路由生成的链接；顶部的模块名和收起按钮保留，窄屏时它在抽屉中。二级导航中的 `NavLink` 自动用紧凑的样式，需要分组时用 `<RailSection title="…" collapsible storeKey="…" action={…}>`：`action` 在标题行右侧放置独立操作按钮，`storeKey` 按账号记住展开和收起状态。把 `Fill` 放在模块的布局路由中，模块内切换页面时面板保持不变。`<Fill name="nav-footer">` 固定显示在二级导航底部，用于垃圾箱、回收站或容量提示等低频入口。
+- `<Fill name="nav">` 有内容时，二级导航显示它，替换按路由生成的链接；顶部的模块名和收起按钮保留，窄屏时它在抽屉中。二级导航中的 `NavLink` 自动用紧凑的样式，需要分组时用 `<NavSection title="…" collapsible storeKey="…" action={…}>`：`action` 在标题行右侧放置独立操作按钮，`storeKey` 按账号记住展开和收起状态。把 `Fill` 放在模块的布局路由中，模块内切换页面时面板保持不变。`<Fill name="nav-footer">` 固定显示在二级导航底部，用于垃圾箱、回收站或容量提示等低频入口。
 - `useCollapseNav(when)` 在 `when` 为 `true` 时临时收起二级导航，变回 `false` 或组件卸载时恢复，保存的收起状态保持不变。临时收起期间用户点了展开，以用户为准，直到下一次要求收起。
 
 <a id="panes"></a>
 ### 多栏面板：`Pane`、`PaneHeader`、`PaneToolbar` 与 `PaneBody`
 
-`fullBleed` 页面用 `Pane` 组织多栏工作台，每栏的顶栏高度自动对齐 `--tn-rail-header`（52px），水平边距对齐 `--tn-pane-px`：
+`fullBleed` 页面用 `Pane` 组织多栏工作台，每栏的顶栏高度自动对齐 `--tn-ws-header`（52px），水平边距对齐 `--tn-pane-px`：
 
 ```tsx
 import { Pane, PaneBody, PaneHeader, PaneToolbar } from "@tenon/ui"
@@ -362,6 +374,6 @@ return <div ref={menuRef}>{title}</div>
 ```
 
 - 在子路由中用 `useContextMenuScope({ fallback, onInspectImage })` 动态补充空白处兜底菜单或图片灯箱回调，离开路由后自动恢复；
-- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备保留系统原生选词菜单；
+- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备上，已通过 `useContextMenu` 注册的元素支持长按弹出底部动作表，普通文本与输入框保留原生选词菜单；
 - 菜单项支持 `type: "action-row"` 配合 `CONTEXT_MENU_PRIORITY.quick` 在菜单顶部声明横向快捷动作条；
 - 按钮或触屏兜底入口通过 `useContextMenuController().openForElement(el, event)` 复用目标元素已注册的菜单定义。

@@ -16,6 +16,7 @@ export {
   type ContextMenuSection,
   type ContextMenuSnapshot,
   type ContextMenuSubmenuEntry,
+  filterContextMenuEntries,
   formatShortcut,
   type NormalizedContextMenuEntry,
   type NormalizedContextMenuSection,
@@ -30,6 +31,7 @@ export {
 } from "./primitives"
 export {
   type ContextMenuController,
+  ContextMenuDropdownContent,
   type ContextMenuMode,
   type ContextMenuOptions,
   ContextMenuProvider,
@@ -41,6 +43,8 @@ export {
   buildAncestorPath,
   type CollectedContextMenu,
   collectContextMenuFromPath,
+  hasRegisteredContextMenu,
   registerContextMenu,
   useContextMenu,
 } from "./registry"
+export { ContextMenuSheet, type ContextMenuSheetProps } from "./sheet"

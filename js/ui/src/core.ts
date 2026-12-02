@@ -8,6 +8,8 @@ export * from "./app/document-title"
 export * from "./app/keyboard"
 export {
   Fill,
+  type LayoutMode,
+  type LayoutModeState,
   type LayoutState,
   type NavControl,
   NavControlProvider,
@@ -16,15 +18,18 @@ export {
   type SlotName,
   useCollapseNav,
   useFullBleed,
+  useHideMobileNav,
+  useLayoutMode,
   useLayoutState,
   useMenuBadge,
   useNarrow,
   useNavCollapseRequested,
   useNavControl,
   useNavigation,
+  useRouteHideMobileNav,
   useSlotFilled,
 } from "./app/layout"
-export { type Crumb, firstPage, type MenuItem } from "./app/menu"
+export { type Crumb, filterMenuItems, firstPage, type MenuItem } from "./app/menu"
 export * from "./app/pwa"
 export * from "./app/redirect"
 export * from "./app/storage"
@@ -39,6 +44,8 @@ export * from "./blocks/language-menu"
 export * from "./blocks/site-layout"
 export * from "./blocks/user-menu"
 // ———————————————————————————— components ————————————————————————————
+export * from "./components/action-menu"
+export * from "./components/bottom-sheet"
 export * from "./components/description-list"
 export * from "./components/empty-state"
 export * from "./components/error-message"
@@ -49,6 +56,7 @@ export * from "./components/loading"
 export * from "./components/menu-badge"
 export * from "./components/overflow-tooltip"
 export * from "./components/page"
+export * from "./components/responsive-panel"
 export * from "./components/stat-card"
 export * from "./components/status-dot"
 export * from "./components/table-card"
@@ -63,3 +71,4 @@ export * from "./theme/core-provider"
 export * from "./theme/file-size"
 export * from "./theme/icons"
 export * from "./theme/theme"
+export * from "./theme/viewport"
