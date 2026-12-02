@@ -127,6 +127,7 @@ export const zhCN = {
   "tenon.lightbox.open_original": "在新标签页打开原图",
   "tenon.login.email": "邮箱",
   "tenon.login.password": "密码",
+  "tenon.login.remember": "记住我",
   "tenon.login.submit": "登录",
   "tenon.notifications.empty": "没有通知",
   "tenon.notifications.read_all": "全部已读",

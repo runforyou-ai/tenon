@@ -231,6 +231,7 @@ function Login() {
 - 字段错误显示在输入框下，其他错误显示在表单上方。
 - 浏览器标题是“登录 - Acme”（`title`、`brand` 是文字时）；显示图片标志时传 `logo` 属性，`brand` 保持文字即可保留完整标题。
 - 桌面端中用 `BrowserSignIn` 代替 `LoginForm`，在系统浏览器中登录，见[客户端](../clients/overview.md)。
+- 传入 `remember` 时显示“记住我”勾选框，提交时将勾选状态作为 `remember` 字段传给 `login`、`verifyTwoFactor` 与 `completeEnroll`，由后端写入 `apitoken.Device.Remember`。
 
 <a id="redirect-after-sign-in"></a>
 ### 登录后回跳 `redirectAfterSignIn` 与 `useSignedIn`

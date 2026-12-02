@@ -133,6 +133,7 @@ export const en = {
   "tenon.lightbox.open_original": "Open original in new tab",
   "tenon.login.email": "Email",
   "tenon.login.password": "Password",
+  "tenon.login.remember": "Remember me",
   "tenon.login.submit": "Sign in",
   "tenon.notifications.empty": "No notifications",
   "tenon.notifications.read_all": "Mark all as read",
