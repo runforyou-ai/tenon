@@ -15,8 +15,10 @@ export * from "./app/tabs/tabs"
 // ———————————————————————————— blocks ————————————————————————————
 export * from "./blocks/frame-layout"
 export * from "./blocks/impersonation-banner"
+export * from "./blocks/master-detail"
 export * from "./blocks/pane"
-export * from "./blocks/rail-layout"
+export * from "./blocks/settings-index"
+export * from "./blocks/workspace-shell"
 // ———————————————————————————— components ————————————————————————————
 export * from "./components/data-table/data-table"
 export * from "./components/data-table/list"

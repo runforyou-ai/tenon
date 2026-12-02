@@ -198,7 +198,7 @@ func TestWriteFrontend(t *testing.T) {
 			"src/theme.ts":              `preset: "comfortable", primary: "blue-gray" })`,
 			"vite.config.ts":            "plugins: [tenon()],",
 			"src/router.tsx":            "permissions: async () => (await me()).permissions ?? []",
-			"src/routes/_app.tsx":       `<RailLayout title={"后台"} user=`,
+			"src/routes/_app.tsx":       `<WorkspaceShell title={"后台"} account=`,
 			"src/routes/_app/index.tsx": `createFileRoute("/_app/")`,
 			"src/routes/login.tsx":      `<CenteredAuthLayout brand={"后台"} title={"登录"}>`,
 			"src/auth.ts":               "createSession",
@@ -232,7 +232,7 @@ func TestWriteFrontend(t *testing.T) {
 		}, nil},
 		{"multi-language rail", scaffold.Frontend{Layout: "rail", Languages: []string{"zh-CN", "en"}}, false, map[string]string{
 			"src/router.tsx":                         "id: \"admin-console\",\n    routeTree,\n    i18n,",
-			"src/routes/_app.tsx":                    `<RailLayout title={t("app.admin-console")} user=`,
+			"src/routes/_app.tsx":                    `<WorkspaceShell title={t("app.admin-console")} account=`,
 			"src/routes/login.tsx":                   `<CenteredAuthLayout brand={t("app.admin-console")} title={t("signin.title")}>`,
 			"src/i18n.ts":                            `createI18n({ messages, defaultLanguage: "zh-CN" })`,
 			"../../locales/admin-console.zh-CN.yaml": "app.admin-console: \"后台\"\nhome.title: 首页\nhome.start: 从这里开始。\nsignin.title: 登录\n",

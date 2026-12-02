@@ -532,11 +532,12 @@ export function useMenu(): MenuItem[] {
   )
 }
 
-/** 把菜单中每一项的标题按 t 翻译。 */
+/** 把菜单中每一项的标题与手机短标题按 t 翻译。 */
 function translateMenu(items: MenuItem[], t: (id: string) => string): MenuItem[] {
   return items.map((item) => ({
     ...item,
     title: t(item.title),
+    ...(item.mobileTitle ? { mobileTitle: t(item.mobileTitle) } : {}),
     ...(item.children ? { children: translateMenu(item.children, t) } : {}),
   }))
 }

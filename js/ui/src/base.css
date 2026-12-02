@@ -48,7 +48,7 @@
   --tn-hover: var(--mantine-color-gray-1);
   --tn-hover-strong: var(--mantine-color-gray-2);
   --tn-tab-hover: var(--mantine-color-gray-2);
-  --tn-rail-hover: var(--mantine-color-gray-1);
+  --tn-ws-hover: var(--mantine-color-gray-1);
   --tn-menu-hover: var(--mantine-color-gray-1);
   --tn-menu-divider: var(--mantine-color-gray-2);
   --tn-text: var(--mantine-color-gray-9);
@@ -60,6 +60,14 @@
   --tn-header-blur: rgba(255, 255, 255, 0.78);
   --tn-pane-px: var(--mantine-spacing-md);
   --tn-inspector-label-width: 84px;
+  --tn-safe-top: env(safe-area-inset-top, 0px);
+  --tn-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tn-safe-left: env(safe-area-inset-left, 0px);
+  --tn-safe-right: env(safe-area-inset-right, 0px);
+  --tn-vh: 100dvh;
+  --tn-kb-height: 0px;
+  --tn-mobile-bar-height: 56px;
+  --tn-content-safe-bottom: var(--tn-safe-bottom);
 }
 
 [data-mantine-color-scheme="dark"] {
@@ -73,7 +81,7 @@
   --tn-hover: var(--mantine-color-dark-6);
   --tn-hover-strong: var(--mantine-color-dark-6);
   --tn-tab-hover: var(--mantine-color-dark-5);
-  --tn-rail-hover: var(--mantine-color-dark-5);
+  --tn-ws-hover: var(--mantine-color-dark-5);
   --tn-menu-hover: var(--mantine-color-dark-4);
   --tn-menu-divider: var(--mantine-color-dark-4);
   --tn-text: var(--mantine-color-dark-0);
@@ -99,6 +107,7 @@ body {
 .mantine-Pagination-control,
 .mantine-SegmentedControl-label {
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :is(.mantine-Button-root, .mantine-ActionIcon-root, .mantine-Pagination-control):is(:disabled, [data-disabled]) {
@@ -220,6 +229,250 @@ fieldset:disabled .tn-active:active {
 
 .tn-schemes + .tn-menu-section:not(.tn-menu-toggles) {
   border-top: 1px solid var(--tn-menu-divider);
+}
+
+/* 账号面板与语义操作行（Popover / BottomSheet / 手机内联卡片共用）。 */
+.tn-account-popover {
+  overflow: hidden;
+}
+
+.tn-account-inline {
+  padding-bottom: 12px;
+}
+
+.tn-account-card {
+  border: 1px solid var(--tn-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--tn-surface);
+  overflow: hidden;
+}
+
+.tn-account-profile {
+  padding: 14px;
+}
+
+.tn-account-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-default);
+  color: var(--tn-text);
+  font-size: var(--mantine-font-size-sm);
+  text-align: left;
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: var(--tn-menu-hover);
+    }
+  }
+
+  &[data-danger] {
+    color: var(--mantine-color-red-6);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.tn-account-card > .tn-account-item,
+.tn-account-inline .tn-account-item {
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 0;
+}
+
+.tn-account-card > .tn-schemes {
+  padding: 10px 14px;
+}
+
+.tn-account-card > :not(:first-child) {
+  border-top: 1px solid var(--tn-menu-divider);
+}
+
+.tn-account-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--tn-muted);
+}
+
+.tn-account-item[data-danger] .tn-account-item-icon {
+  color: inherit;
+}
+
+.tn-account-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.tn-account-item-right {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tn-account-item-chevron {
+  flex-shrink: 0;
+  color: var(--tn-subtle);
+}
+
+@media (max-width: 47.99em), (pointer: coarse) {
+  .tn-account-item {
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+}
+
+/* 移动端底部抽屉（BottomSheet）与触屏动作表（ContextMenuSheet）。 */
+.tn-sheet .mantine-Drawer-content {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  background: var(--tn-surface);
+  overflow: hidden;
+}
+
+.tn-sheet-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--tn-vh, 100dvh) - var(--tn-safe-top) - 24px);
+  padding-bottom: var(--tn-safe-bottom);
+}
+
+.tn-sheet-handle {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: 999px;
+  background: var(--tn-border-strong);
+  flex-shrink: 0;
+}
+
+.tn-sheet-header {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 4px 14px 8px;
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.tn-sheet-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.tn-sheet-footer {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--tn-border);
+  background: var(--tn-surface);
+}
+
+.tn-action-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--tn-text);
+  font-size: var(--mantine-font-size-sm);
+  text-align: left;
+
+  &:active:not(:disabled) {
+    background: var(--tn-hover);
+  }
+
+  &[data-active] {
+    background: var(--tn-active-bg);
+    color: var(--tn-active-text);
+    font-weight: 600;
+  }
+
+  &[data-danger] {
+    color: var(--mantine-color-red-6);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.tn-action-sheet-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex-shrink: 0;
+  color: var(--tn-muted);
+}
+
+.tn-action-sheet-item[data-danger] .tn-action-sheet-icon,
+.tn-action-sheet-item[data-active] .tn-action-sheet-icon {
+  color: inherit;
+}
+
+.tn-action-sheet-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tn-action-sheet-chevron {
+  flex-shrink: 0;
+  color: var(--tn-subtle);
+}
+
+.tn-action-sheet-check {
+  flex-shrink: 0;
+  color: var(--mantine-primary-color-filled);
+}
+
+.tn-action-sheet-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+}
+
+.tn-action-sheet-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--tn-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--tn-canvas);
+  color: var(--tn-text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+
+  &[data-active] {
+    background: var(--mantine-primary-color-light);
+    border-color: color-mix(in srgb, var(--mantine-primary-color-filled) 45%, transparent);
+    color: var(--mantine-primary-color-light-color);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .tn-crumbs .mantine-Breadcrumbs-separator {

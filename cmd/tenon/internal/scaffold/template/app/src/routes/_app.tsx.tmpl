@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 [[end -]]
 import { createFileRoute } from "@tanstack/react-router"
-import { [[if eq .Layout "frame"]]FrameLayout[[else]]RailLayout[[end]][[if .HasLogin]], requireAuth, UserMenu[[end]][[if .MultiLanguage]], useT[[end]] } from "@tenon/ui"
+import { [[if eq .Layout "frame"]]FrameLayout[[else]]WorkspaceShell[[end]][[if .HasLogin]], requireAuth[[if eq .Layout "frame"]], UserMenu[[end]][[end]][[if .MultiLanguage]], useT[[end]] } from "@tenon/ui"
 [[- if .HasLogin]]
 import { logout, me } from "../auth"
 [[- end]]
@@ -29,7 +29,7 @@ function Layout() {
   // tabs 开启多标签。
   return <FrameLayout title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]} tabs[[if .HasLogin]] user={<UserMenu name={user.data?.name} logout={logout} />}[[end]] />
 [[- else]]
-  // RailLayout：双栏导航（模块的图标栏和二级导航），settings 路径对应的设置入口固定在图标栏底部。
-  return <RailLayout title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]}[[if .HasLogin]] user={<UserMenu name={user.data?.name} position="right-end" logout={logout} />}[[end]] />
+  // WorkspaceShell：桌面左轨、平板抽屉与手机底部导航自适应壳层。
+  return <WorkspaceShell title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]}[[if .HasLogin]] account={{ name: user.data?.name, logout }}[[end]] />
 [[- end]]
 }

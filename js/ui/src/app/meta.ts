@@ -4,6 +4,8 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     /** 菜单、面包屑和标签中显示的标题。没有标题的路由不出现在菜单和面包屑中。 */
     title?: string
+    /** 手机端底部导航栏显示的短标题，省略时回退为 title。 */
+    mobileTitle?: string
     /** 图标的名字，例如 "file-text"。由 IconsProvider 映射为图标组件。 */
     icon?: string
     /** 在同级菜单中的顺序，小的在前；相同时按路径排序。 */
@@ -12,6 +14,10 @@ declare module "@tanstack/react-router" {
     permission?: string
     /** false 时不出现在菜单中，例如详情页；带路径参数的页面总是不出现。 */
     menu?: boolean
+    /** false 时该一级模块在手机端收进“更多”页，不占用底部导航栏槽位。 */
+    mobileTab?: boolean
+    /** 显式控制手机端底部导航栏显隐；匹配路由中由最深层声明的布尔值生效。 */
+    hideMobileNav?: boolean
     /**
      * true 时页面铺满布局的内容区：没有最大宽度、内边距和面包屑，高度占满，内容区本身不滚动，由页面中的各栏自己滚动。
      * 写在模块的路由上时，模块下的页面都铺满，例如收件箱、聊天。
@@ -22,7 +28,7 @@ declare module "@tanstack/react-router" {
      * 写在模块的父路由上时，对其下全部子页面生效。
      */
     preserveSearch?: readonly string[]
-    /** RailLayout 中该模块的二级导航默认收起状态，未配置时默认展开。 */
+    /** WorkspaceShell 中该模块的二级导航默认收起状态，未配置时默认展开。 */
     navDefaultCollapsed?: boolean
   }
 }

@@ -24,6 +24,7 @@ import {
   type ContextMenuResolution,
   type ContextMenuResolver,
   type ContextMenuSnapshot,
+  filterContextMenuEntries,
   formatShortcut,
   type NormalizedContextMenuEntry,
   type NormalizedContextMenuSection,
@@ -31,7 +32,8 @@ import {
   resolveContextMenuContribution,
 } from "./model"
 import { buildPrimitiveSections, captureContextMenuSnapshot, type PrimitiveSectionOptions } from "./primitives"
-import { buildAncestorPath, collectContextMenuFromPath } from "./registry"
+import { buildAncestorPath, collectContextMenuFromPath, hasRegisteredContextMenu } from "./registry"
+import { ContextMenuSheet } from "./sheet"
 
 /** 上下文菜单接管模式：registered 仅接管已注册元素；global 接管整个文档并关闭浏览器默认右键菜单。 */
 export type ContextMenuMode = "registered" | "global"
@@ -88,6 +90,7 @@ interface OpenState {
   seq: number
   x: number
   y: number
+  presentation: "menu" | "sheet"
   sections: NormalizedContextMenuSection[]
   highlightTarget: HTMLElement | null
 }
@@ -130,6 +133,25 @@ function isNativeEscapeTarget(target: EventTarget | null): boolean {
   return Boolean(el?.closest("[data-native-context-menu]"))
 }
 
+/** 判断当前环境是否应以底部动作表形式展示上下文菜单。 */
+function shouldUseSheetPresentation(event?: MouseEvent | React.MouseEvent): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false
+  const nativeEvent = event ? ("nativeEvent" in event ? event.nativeEvent : event) : undefined
+  if (nativeEvent && (nativeEvent as PointerEvent).pointerType === "touch") return true
+  return window.matchMedia("(max-width: 47.99em), (pointer: coarse)").matches
+}
+
+/** 判断目标节点是否位于不应触发长按菜单的原生编辑或交互控件内。 */
+function isLongPressIgnoredTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === "undefined") return true
+  const el = target instanceof HTMLElement ? target : target instanceof Node ? target.parentElement : null
+  if (!el) return true
+  return Boolean(
+    el.closest(
+      'input, textarea, select, [contenteditable="true"], [data-native-context-menu], [data-tn-context-menu-dropdown], .tn-sheet',
+    ),
+  )
+}
 /** 判断目标节点是否位于当前已打开的上下文菜单浮层内部。 */
 function isInsideMenuDropdown(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined") return false
@@ -209,8 +231,6 @@ function RootContextMenuProvider({
   onCopied,
 }: ContextMenuProviderProps): ReactNode {
   const t = useText()
-  const os = useOs()
-  const isMac = os === "macos" || os === "ios"
   const [openState, setOpenState] = useState<OpenState | null>(null)
   const seqRef = useRef(0)
   const scopesRef = useRef<ScopeEntry[]>([])
@@ -253,6 +273,7 @@ function RootContextMenuProvider({
       businessContributions: readonly ContextMenuContribution[],
       highlightTarget: HTMLElement | null,
       includePrimitives: boolean,
+      presentation: "menu" | "sheet",
     ): boolean => {
       const opts = resolveEffectiveOptions(baseOptionsRef.current, scopesRef.current)
       // 先按 mode="replace" 截断外层业务贡献，再正交叠加内置原语（由 includePrimitives 独立控制）。
@@ -292,6 +313,7 @@ function RootContextMenuProvider({
         seq: seqRef.current,
         x: snapshot.x,
         y: snapshot.y,
+        presentation,
         sections,
         highlightTarget,
       })
@@ -321,7 +343,8 @@ function RootContextMenuProvider({
       nativeEvent.preventDefault()
       nativeEvent.stopPropagation()
       const includePrimitives = options?.primitives ?? contribution.primitives ?? true
-      openResolved(snapshot, [contribution], contribution.highlightTarget ?? null, includePrimitives)
+      const presentation = shouldUseSheetPresentation(event) ? "sheet" : "menu"
+      openResolved(snapshot, [contribution], contribution.highlightTarget ?? null, includePrimitives, presentation)
     },
     [openResolved],
   )
@@ -347,14 +370,27 @@ function RootContextMenuProvider({
       const highlightTarget =
         options?.highlightTarget !== undefined ? options.highlightTarget : collected.highlightTarget
       const includePrimitives = options?.primitives ?? collected.includePrimitives
-      return openResolved(snapshot, collected.contributions, highlightTarget, includePrimitives)
+      const presentation = shouldUseSheetPresentation(event) ? "sheet" : "menu"
+      return openResolved(snapshot, collected.contributions, highlightTarget, includePrimitives, presentation)
     },
     [openResolved],
   )
 
-  // 全局右键捕获与键盘菜单键支持（ContextMenu / Shift+F10）。
+  // 全局右键捕获、键盘菜单键（ContextMenu / Shift+F10）与已注册节点的触屏长按支持。
   useEffect(() => {
     if (typeof document === "undefined") return
+
+    let longPressTimer: number | undefined
+    let startX = 0
+    let startY = 0
+    let suppressClickUntil = 0
+
+    const cancelLongPress = () => {
+      if (longPressTimer !== undefined) {
+        window.clearTimeout(longPressTimer)
+        longPressTimer = undefined
+      }
+    }
 
     const onContextMenu = (event: MouseEvent) => {
       const opts = resolveEffectiveOptions(baseOptionsRef.current, scopesRef.current)
@@ -367,11 +403,19 @@ function RootContextMenuProvider({
       }
       // Shift+右键或显式标记 data-native-context-menu 始终放行浏览器原生菜单。
       if (event.shiftKey || isNativeEscapeTarget(event.target)) return
-      if (isCoarseTouchPointer(event)) return
 
       const snapshot = captureContextMenuSnapshot(event.target, event.clientX, event.clientY, "pointer")
       const path =
         typeof event.composedPath === "function" ? event.composedPath() : buildAncestorPath(snapshot.targetElement)
+
+      if (isCoarseTouchPointer(event)) {
+        // 触屏端仅对已注册上下文菜单的业务元素拦截系统长按菜单，保留普通文本与输入框原生选词。
+        if (!isLongPressIgnoredTarget(event.target) && hasRegisteredContextMenu(path)) {
+          event.preventDefault()
+        }
+        return
+      }
+
       const collected = collectContextMenuFromPath(path, snapshot)
 
       // registered 模式下若路径上没有任何已注册节点，放行浏览器原生菜单。
@@ -381,7 +425,60 @@ function RootContextMenuProvider({
       }
 
       event.preventDefault()
-      openResolved(snapshot, collected.contributions, collected.highlightTarget, collected.includePrimitives)
+      openResolved(snapshot, collected.contributions, collected.highlightTarget, collected.includePrimitives, "menu")
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || !event.isPrimary || event.button !== 0) return
+      cancelLongPress()
+      const opts = resolveEffectiveOptions(baseOptionsRef.current, scopesRef.current)
+      if (opts.disabled || isLongPressIgnoredTarget(event.target)) return
+      const targetEl =
+        event.target instanceof HTMLElement
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null
+      const path = typeof event.composedPath === "function" ? event.composedPath() : buildAncestorPath(targetEl)
+      if (!hasRegisteredContextMenu(path)) return
+
+      startX = event.clientX
+      startY = event.clientY
+      const target = event.target
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = undefined
+        const snapshot = captureContextMenuSnapshot(target, startX, startY, "pointer")
+        const collected = collectContextMenuFromPath(path, snapshot)
+        if (collected.contributions.length === 0) return
+        if (
+          openResolved(
+            snapshot,
+            collected.contributions,
+            collected.highlightTarget,
+            collected.includePrimitives,
+            "sheet",
+          )
+        ) {
+          suppressClickUntil = Date.now() + 500
+          window.getSelection?.()?.removeAllRanges()
+          navigator.vibrate?.(10)
+        }
+      }, 480)
+    }
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (longPressTimer === undefined || event.pointerType !== "touch") return
+      if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) {
+        cancelLongPress()
+      }
+    }
+
+    const onClickCapture = (event: MouseEvent) => {
+      if (Date.now() < suppressClickUntil) {
+        suppressClickUntil = 0
+        event.preventDefault()
+        event.stopPropagation()
+      }
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -398,20 +495,33 @@ function RootContextMenuProvider({
       const collected = collectContextMenuFromPath(buildAncestorPath(active), snapshot)
       if (opts.mode === "registered" && collected.contributions.length === 0) return
       event.preventDefault()
-      openResolved(snapshot, collected.contributions, collected.highlightTarget, collected.includePrimitives)
+      openResolved(snapshot, collected.contributions, collected.highlightTarget, collected.includePrimitives, "menu")
     }
 
     document.addEventListener("contextmenu", onContextMenu)
+    document.addEventListener("pointerdown", onPointerDown, true)
+    document.addEventListener("pointermove", onPointerMove, true)
+    document.addEventListener("pointerup", cancelLongPress, true)
+    document.addEventListener("pointercancel", cancelLongPress, true)
+    document.addEventListener("scroll", cancelLongPress, true)
+    document.addEventListener("click", onClickCapture, true)
     document.addEventListener("keydown", onKeyDown)
     return () => {
+      cancelLongPress()
       document.removeEventListener("contextmenu", onContextMenu)
+      document.removeEventListener("pointerdown", onPointerDown, true)
+      document.removeEventListener("pointermove", onPointerMove, true)
+      document.removeEventListener("pointerup", cancelLongPress, true)
+      document.removeEventListener("pointercancel", cancelLongPress, true)
+      document.removeEventListener("scroll", cancelLongPress, true)
+      document.removeEventListener("click", onClickCapture, true)
       document.removeEventListener("keydown", onKeyDown)
     }
   }, [openResolved])
 
-  // 打开态下的自动收起：外部滚动、窗口失焦、尺寸变化或历史导航时关闭菜单。
+  // 桌面浮动菜单打开态下的自动收起：外部滚动、窗口失焦、尺寸变化或历史导航时关闭菜单。
   useEffect(() => {
-    if (!openState || typeof window === "undefined") return
+    if (openState?.presentation !== "menu" || typeof window === "undefined") return
     const onScroll = (event: Event) => {
       if (isInsideMenuDropdown(event.target)) return
       setOpenState(null)
@@ -441,7 +551,10 @@ function RootContextMenuProvider({
   return (
     <ContextMenuInternalContext.Provider value={contextValue}>
       {children}
-      {openState && (
+      {openState && openState.presentation === "sheet" && (
+        <ContextMenuSheet opened sections={openState.sections} onClose={close} />
+      )}
+      {openState && openState.presentation === "menu" && (
         <Menu
           key={openState.seq}
           opened
@@ -472,18 +585,34 @@ function RootContextMenuProvider({
               }}
             />
           </Menu.Target>
-          <Menu.Dropdown className="tn-context-menu-dropdown" data-tn-context-menu-dropdown="true">
-            {openState.sections.map((section, idx) => (
-              <Fragment key={section.id}>
-                {idx > 0 && <Menu.Divider />}
-                {section.label && <Menu.Label>{section.label}</Menu.Label>}
-                {renderEntries(section.entries, isMac, close, t)}
-              </Fragment>
-            ))}
-          </Menu.Dropdown>
+          <ContextMenuDropdownContent sections={openState.sections} close={close} />
         </Menu>
       )}
     </ContextMenuInternalContext.Provider>
+  )
+}
+
+/** 渲染规范化菜单分组为桌面端 Menu.Dropdown，供上下文菜单宿主与 ActionMenu 共用。 */
+export function ContextMenuDropdownContent({
+  sections,
+  close,
+}: {
+  sections: readonly NormalizedContextMenuSection[]
+  close: () => void
+}): ReactNode {
+  const t = useText()
+  const os = useOs()
+  const isMac = os === "macos" || os === "ios"
+  return (
+    <Menu.Dropdown className="tn-context-menu-dropdown" data-tn-context-menu-dropdown="true">
+      {sections.map((section, idx) => (
+        <Fragment key={section.id}>
+          {idx > 0 && <Menu.Divider />}
+          {section.label && <Menu.Label>{section.label}</Menu.Label>}
+          {renderEntries(section.entries, isMac, close, t)}
+        </Fragment>
+      ))}
+    </Menu.Dropdown>
   )
 }
 
@@ -660,25 +789,11 @@ function SubmenuRenderer({
   t: ReturnType<typeof useText>
 }): ReactNode {
   const [query, setQuery] = useState("")
-  const needle = query.trim().toLowerCase()
-  const filtered = useMemo(() => {
-    if (!entry.searchable || !needle) return entry.entries
-    return entry.entries.filter((child) => {
-      if (child.type === "radio-group") {
-        return (
-          child.label?.toLowerCase().includes(needle) ||
-          child.options.some((o) => o.label.toLowerCase().includes(needle))
-        )
-      }
-      if (child.type === "action-row") {
-        return (
-          child.label?.toLowerCase().includes(needle) ||
-          child.items.some((item) => item.label.toLowerCase().includes(needle))
-        )
-      }
-      return child.label.toLowerCase().includes(needle)
-    })
-  }, [entry.entries, entry.searchable, needle])
+  const needle = query.trim()
+  const filtered = useMemo(
+    () => (entry.searchable && needle ? filterContextMenuEntries(entry.entries, needle) : entry.entries),
+    [entry.entries, entry.searchable, needle],
+  )
 
   return (
     <Menu.Sub position="right-start" offset={4} openDelay={80} closeDelay={160} safeAreaPolygon>

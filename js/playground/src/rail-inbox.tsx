@@ -1,4 +1,4 @@
-// RailLayout 中铺满内容区的模块：收件箱。路由的 staticData.fullBleed 让页面占满内容区，
+// WorkspaceShell 中铺满内容区的模块：收件箱。路由的 staticData.fullBleed 让页面占满内容区，
 // <Fill name="nav"> 放模块自己的二级导航（带数量的收件箱列表），打开详情且窗口不够宽时 useCollapseNav 临时收起二级导航。
 
 import {
@@ -30,7 +30,7 @@ import {
 } from "@tabler/icons-react"
 import {
   Fill,
-  RailSection,
+  NavSection,
   TriggerMenu,
   textTriggerRule,
   useCollapseNav,
@@ -120,7 +120,7 @@ export function InboxDemo(): ReactNode {
     <div style={{ display: "flex", height: "100%" }}>
       <Fill name="nav">
         {boxes.map((b) => item(b, boxIcons[b.id]))}
-        <RailSection title="团队收件箱" collapsible storeKey="demo-inbox-teams">
+        <NavSection title="团队收件箱" collapsible storeKey="demo-inbox-teams">
           {teams.map((b) =>
             item(
               b,
@@ -141,8 +141,8 @@ export function InboxDemo(): ReactNode {
               </span>,
             ),
           )}
-        </RailSection>
-        <RailSection
+        </NavSection>
+        <NavSection
           title="视图"
           collapsible
           storeKey="demo-inbox-views"
@@ -155,7 +155,7 @@ export function InboxDemo(): ReactNode {
           }
         >
           {views.map((v) => item(v, <IconFilter size={15} stroke={1.6} />))}
-        </RailSection>
+        </NavSection>
       </Fill>
       <div
         style={{
@@ -170,7 +170,7 @@ export function InboxDemo(): ReactNode {
           gap="xs"
           px="sm"
           wrap="nowrap"
-          style={{ height: "var(--tn-rail-header)", flexShrink: 0, borderBottom: "1px solid var(--tn-border)" }}
+          style={{ height: "var(--tn-ws-header)", flexShrink: 0, borderBottom: "1px solid var(--tn-border)" }}
         >
           {nav && !nav.open && (
             <ActionIcon variant="subtle" color="gray" aria-label="展开二级导航" onClick={nav.openNav}>
@@ -253,7 +253,7 @@ export function InboxDemo(): ReactNode {
         <Group
           justify="space-between"
           px="sm"
-          style={{ height: "var(--tn-rail-header)", flexShrink: 0, borderBottom: "1px solid var(--tn-border)" }}
+          style={{ height: "var(--tn-ws-header)", flexShrink: 0, borderBottom: "1px solid var(--tn-border)" }}
         >
           <Text fw={600}>{names[current % names.length]}</Text>
           <Button size="xs" variant={detail ? "light" : "default"} onClick={() => setDetail(!detail)}>
@@ -281,7 +281,7 @@ export function InboxDemo(): ReactNode {
           <Group
             justify="space-between"
             px="sm"
-            style={{ height: "var(--tn-rail-header)", borderBottom: "1px solid var(--tn-border)" }}
+            style={{ height: "var(--tn-ws-header)", borderBottom: "1px solid var(--tn-border)" }}
           >
             <Text fw={600}>详情</Text>
             <ActionIcon variant="subtle" color="gray" aria-label="关闭详情" onClick={() => setDetail(false)}>

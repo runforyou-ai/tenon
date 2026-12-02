@@ -85,6 +85,17 @@ export function collectContextMenuFromPath(
   return { contributions, highlightTarget, includePrimitives }
 }
 
+/** 判断事件冒泡路径上是否存在已注册上下文菜单的节点。 */
+export function hasRegisteredContextMenu(path: readonly EventTarget[]): boolean {
+  if (typeof HTMLElement === "undefined") return false
+  for (const node of path) {
+    if (node instanceof HTMLElement && resolvers.has(node)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** 根据目标元素构造从自身到根节点的祖先路径，用于在缺少 composedPath 时回退。 */
 export function buildAncestorPath(target: HTMLElement | null): HTMLElement[] {
   const path: HTMLElement[] = []

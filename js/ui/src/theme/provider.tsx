@@ -7,6 +7,9 @@ import { type ReactNode, useCallback } from "react"
 import { useText } from "../i18n/i18n"
 import { type ContextMenuMode, type ContextMenuOptions, ContextMenuProvider, formatShortcut } from "./context-menu"
 import { CoreUIProvider, type CoreUIProviderProps } from "./core-provider"
+import { useViewportMatch, ViewportSync } from "./viewport"
+
+const MOBILE_QUERY = "(max-width: 47.99em)"
 
 /** UIProvider 的选项。 */
 export interface UIProviderProps extends CoreUIProviderProps {
@@ -19,6 +22,8 @@ export interface UIProviderProps extends CoreUIProviderProps {
   contextMenu?: ContextMenuMode | ContextMenuOptions
   /** 通知（toast）的弹出位置，默认 "top-right"。 */
   notificationsPosition?: NotificationsProps["position"]
+  /** 手机端（max-width: 47.99em）通知位置；省略且桌面端在底部时自动切为 "top-center"。 */
+  mobileNotificationsPosition?: NotificationsProps["position"]
 }
 
 /**
@@ -33,12 +38,19 @@ export function UIProvider({
   children,
   contextMenu,
   notificationsPosition = "top-right",
+  mobileNotificationsPosition,
   ...rest
 }: UIProviderProps): ReactNode {
   const t = useText()
   const os = useOs()
+  const isMobile = useViewportMatch(MOBILE_QUERY)
   const isMac = os === "macos" || os === "ios"
   const options: ContextMenuOptions = typeof contextMenu === "string" ? { mode: contextMenu } : (contextMenu ?? {})
+
+  const resolvedPosition: NotificationsProps["position"] = isMobile
+    ? (mobileNotificationsPosition ??
+      (notificationsPosition.startsWith("bottom") ? "top-center" : notificationsPosition))
+    : notificationsPosition
 
   const defaultPasteDenied = useCallback(() => {
     notifications.show({
@@ -49,7 +61,8 @@ export function UIProvider({
 
   return (
     <CoreUIProvider {...rest}>
-      <Notifications position={notificationsPosition} limit={4} />
+      <ViewportSync />
+      <Notifications position={resolvedPosition} limit={4} className="tn-notifications" />
       <ModalsProvider labels={{ confirm: t("tenon.common.confirm"), cancel: t("tenon.common.cancel") }}>
         <ContextMenuProvider onPasteDenied={defaultPasteDenied} {...options}>
           {children}
