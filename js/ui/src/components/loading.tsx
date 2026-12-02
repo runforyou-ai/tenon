@@ -25,6 +25,9 @@ export function useAnyFetching(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
+/** ROUTE_LOADING_DELAY_MS 是布局级路由整页加载覆层的默认延迟毫秒数，高于 preloadQueries 的默认等待上限（250ms）。 */
+export const ROUTE_LOADING_DELAY_MS = 350
+
 /** useDelayedLoading 的选项。 */
 export interface DelayedLoadingOptions {
   /** 进入加载态前等待的毫秒数（默认 150）；在此之前完成的快请求不展示加载覆层。 */

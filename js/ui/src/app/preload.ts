@@ -37,6 +37,9 @@ export function prefetchQueries(
   ).then(() => undefined)
 }
 
+/** DEFAULT_PRELOAD_WAIT_MS 是缓存未命中时 preloadQueries 最多等待的默认时长（毫秒）。 */
+export const DEFAULT_PRELOAD_WAIT_MS = 250
+
 /**
  * preloadQueries 是路由 loader 用的预取：缓存中都已有数据时在后台刷新并立即完成，页面立即切换；
  * 有缺的时候预取并最多等 waitMs，数据到了新页面一次完整出现，更慢时先切换。
@@ -51,6 +54,6 @@ export function preloadQueries(
   const cached = queries.every((q) => queryClient.getQueryData(q.queryKey) !== undefined)
   const work = prefetchQueries(queryClient, queries, options)
   if (cached) return Promise.resolve()
-  const waitMs = options.waitMs ?? 250
+  const waitMs = options.waitMs ?? DEFAULT_PRELOAD_WAIT_MS
   return Promise.race([work, new Promise<void>((resolve) => setTimeout(resolve, waitMs))])
 }

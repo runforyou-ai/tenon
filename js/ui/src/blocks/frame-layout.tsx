@@ -45,7 +45,7 @@ import { TabBar } from "../app/tabs/tab-bar"
 import { TabsOutlet, type TabsOutletProps } from "../app/tabs/tabs"
 import { NewVersionNotice } from "../app/version-notice"
 import { NavLinkLink } from "../components/links"
-import { LoadingOverlay, useDelayedLoading } from "../components/loading"
+import { LoadingOverlay, ROUTE_LOADING_DELAY_MS, useDelayedLoading } from "../components/loading"
 import { MenuBadge } from "../components/menu-badge"
 import { useText } from "../i18n/i18n"
 import { Icon } from "../theme/icons"
@@ -126,8 +126,8 @@ export function FrameLayout({
     if (state.navOpen) setState({ navOpen: false })
   }, [pathname, narrow])
 
-  // 路由切页默认瞬切；仅当路由 loader 耗时超过延迟阈值，或用户主动刷新标签时才显示轻磨砂加载覆层。
-  const routeBusy = useDelayedLoading(routerPending)
+  // 路由切页默认瞬切；导航阻塞持续超过整页覆层延迟阈值（高于 preloadQueries 默认等待上限），或用户主动刷新标签时显示轻磨砂加载覆层。
+  const routeBusy = useDelayedLoading(routerPending, { delayMs: ROUTE_LOADING_DELAY_MS })
   const [reloading, setReloading] = useState(false)
   const reloadStartRef = useRef(0)
   const reloadTimerRef = useRef<number | undefined>(undefined)

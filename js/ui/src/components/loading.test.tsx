@@ -2,7 +2,8 @@ import { MantineProvider } from "@mantine/core"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { LoadingOverlay, LoadingStage, useAnyFetching, useDelayedLoading } from "./loading"
+import { DEFAULT_PRELOAD_WAIT_MS } from "../app/preload"
+import { LoadingOverlay, LoadingStage, ROUTE_LOADING_DELAY_MS, useAnyFetching, useDelayedLoading } from "./loading"
 
 function render(node: ReactNode): string {
   return renderToStaticMarkup(<MantineProvider>{node}</MantineProvider>)
@@ -58,5 +59,9 @@ describe("LoadingOverlay / LoadingStage", () => {
   it("useDelayedLoading 初始渲染保持隐藏，避免快速切换时闪烁", () => {
     expect(render(<DelayedProbe active={false} />)).toContain("hidden")
     expect(render(<DelayedProbe active />)).toContain("hidden")
+  })
+
+  it("布局级路由整页加载覆层延迟高于 preloadQueries 默认等待上限", () => {
+    expect(ROUTE_LOADING_DELAY_MS).toBeGreaterThan(DEFAULT_PRELOAD_WAIT_MS)
   })
 })

@@ -45,7 +45,7 @@ import {
 import { firstPage, type MenuItem, normalizePath } from "../app/menu"
 import { useAppBadge } from "../app/pwa"
 import { NewVersionNotice } from "../app/version-notice"
-import { LoadingOverlay, useDelayedLoading } from "../components/loading"
+import { LoadingOverlay, ROUTE_LOADING_DELAY_MS, useDelayedLoading } from "../components/loading"
 import { MenuBadge } from "../components/menu-badge"
 import { PageBreadcrumbs } from "../components/page"
 import { useText } from "../i18n/i18n"
@@ -217,8 +217,8 @@ export function RailLayout({
   const routerPending = useRouterState({ select: (s) => s.status === "pending" })
   const compact = useNarrow(compactQuery)
   const fullBleed = useFullBleed()
-  // 路由切页默认瞬切，仅当路由 loader 耗时超过延迟阈值时显示轻磨砂加载覆层。
-  const busy = useDelayedLoading(routerPending)
+  // 路由切页默认瞬切，导航阻塞持续超过整页覆层延迟阈值（高于 preloadQueries 默认等待上限）时显示轻磨砂加载覆层。
+  const busy = useDelayedLoading(routerPending, { delayMs: ROUTE_LOADING_DELAY_MS })
   const customNav = useSlotFilled("nav")
   const hasNavFooter = useSlotFilled("nav-footer")
   // 宽屏时二级导航是否收起按账号保存；有组件用 useCollapseNav 要求时临时收起，用户这时点展开则以用户为准，

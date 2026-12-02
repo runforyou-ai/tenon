@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_app/articles/$id")({
 })
 ```
 
-- 缓存中没有数据时预取并最多等 `waitMs`（默认 250 毫秒）：数据到了，路由才切换过去，旧页面一直留到那时，新页面一次完整出现；更慢时照常切换，页面显示自己的骨架。
+- 缓存中没有数据时预取并最多等 `waitMs`（默认 `DEFAULT_PRELOAD_WAIT_MS = 250` 毫秒，低于布局层整页覆层默认延迟 `ROUTE_LOADING_DELAY_MS = 350` 毫秒）：数据在等待期内到达时直接切到完整新页面；更慢时在 `waitMs` 结束即放行切换，由目标页自己的骨架承接。
 - 缓存中都有数据时在后台刷新、立即切换，组件先显示缓存的数据，刷新后静默替换。
 - 请求失败时 `loader` 照常完成，由组件中的查询重试并显示错误。
 - 依赖地址参数的查询用 `loaderDeps` 取出参数：`loaderDeps: ({ search }) => search`，`loader` 中从 `deps` 读。

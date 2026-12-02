@@ -220,6 +220,8 @@ export const Route = createFileRoute("/t/$tenant")({
 
 租户布局路由本身不写 `title`。它下面的页面照常出现在菜单中，链接填上当前的租户：在 `/t/acme/` 下是 `/t/acme/inbox`。还没有进入租户的页面中，这些页面不出现。
 
+租户布局路由的 `beforeLoad` 通过 `queryClient.ensureQueryData` 读取当前租户元数据且组件直接用 `Route.useLoaderData()` 使用时，为该查询设置 `gcTime: Number.POSITIVE_INFINITY`（并在命中缓存时按 `staleTime` 在后台保鲜），让租户信息在当前会话期内常驻缓存，持续放行子路由切换。
+
 <a id="rail-layout"></a>
 ## 用 `RailLayout` 搭建双栏导航
 
