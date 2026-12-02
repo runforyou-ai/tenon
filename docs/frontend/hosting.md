@@ -65,7 +65,7 @@ return func(ctx context.Context) error {
 
 一个前端的请求按顺序处理：
 
-1. `GET`、`HEAD` 先找静态文件，再找目录下的 `index.html`（预渲染的页面）。`assets/` 下的文件永久缓存，其余返回 `Cache-Control: no-cache`。
+1. `GET`、`HEAD` 先找静态文件，再找目录下的 `index.html`（预渲染的页面）。`assets/` 下的文件永久缓存，其余返回 `Cache-Control: no-cache`；`.webmanifest` 返回 `Content-Type: application/manifest+json; charset=utf-8`。
 2. `assets/` 下找不到的文件返回 404。部署新版本后，旧页面加载已删除的脚本会失败，用[新版本提示](app.md#new-version)让用户刷新。
 3. 服务端渲染的前端：其余请求流式转给 Bun。
 4. 只在浏览器中渲染的前端：其余 `GET`、`HEAD` 返回页面外壳，其他方法返回 405。
@@ -180,7 +180,7 @@ Go 为每个页面请求生成 nonce，换掉页面外壳和预渲染页面中�
 ```go
 CSP: func(r *http.Request, nonce string) string {
     p := frontend.DefaultPolicy(nonce)
-    p.AddTelemetry(cfg.Telemetry.Browser) // 启用 OpenObserve 浏览器端上报时自动追加上报源与 worker-src blob:
+    p.AddTelemetry(cfg.Telemetry.Browser) // 启用 OpenObserve 浏览器端上报时自动追加上报源与 worker-src 'self' blob:
     return p.String()
 },
 ```

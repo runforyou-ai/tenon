@@ -285,6 +285,51 @@ return can("articles:write") && <Button>写文章</Button>
 - 开发模式下不检查。
 - Go 对 `assets/` 之外的文件返回 `Cache-Control: no-cache`（见[托管前端与服务端渲染](hosting.md#wiring)）。生产环境中没有提示时，检查 `dist/client/version.json` 是否存在、是否被代理缓存。
 
+<a id="pwa"></a>
+## 轻量 PWA
+
+为需要桌面独立窗口或手机主屏入口的纯浏览器前端提供可安装 PWA 支持。在 `vite.config.ts` 中启用 `tenon({ pwa })`，自动按 `tenon.base` 作用域生成 `manifest.webmanifest` 与不拦截 `fetch` 请求的极简 `sw.js`，避开动态 CSP nonce 与新版本提示缓存冲突：
+
+```ts title="vite.config.ts"
+import { defineConfig } from "vite"
+import { tenon } from "@tenon/start/vite"
+
+export default defineConfig({
+  plugins: [
+    tenon({
+      pwa: {
+        name: "工作台",
+        shortName: "工作台",
+        themeColor: "#1f2937",
+        icons: [
+          { src: "icons/icon-192.png", sizes: "192x192" },
+          { src: "icons/icon-512.png", sizes: "512x512" },
+        ],
+      },
+    }),
+  ],
+})
+```
+
+在根路由 `src/routes/__root.tsx` 的 `head()` 中输出 `pwaMeta()` 与 `pwaLinks()`，并在 `src/router.tsx` 中调用 `bindPWA(app)` 注册 `sw.js` 并接收点击通知回传的路由跳转：
+
+```tsx title="src/routes/__root.tsx"
+head: () => ({
+  meta: [{ charSet: "utf-8" }, { name: "viewport", content: "width=device-width, initial-scale=1" }, ...pwaMeta()],
+  links: [...pwaLinks()],
+})
+```
+
+```ts title="src/router.tsx"
+const app = createApp({ /* …… */ })
+bindPWA(app)
+```
+
+- `FrameLayout` 和 `RailLayout` 传入 `titleBadge` 时自动通过 `useAppBadge` 同步桌面宿主与浏览器 PWA 图标未读红点；自行控制角标时调用 `setAppBadge(count)`。
+- 发送系统通知时调用 `showNotification({ title, body, path })`：在桌面宿主中委托给 `host().notify`，在浏览器中优先经活跃 Service Worker 展示以支持后台唤醒并跳转 `path`。
+- 始终保持 `sw.js` 只处理激活与 `notificationclick`，不在 Service Worker 中缓存 HTML 或接口响应。
+- 为桌面宿主构建（`TENON_RENDER=csr`）时自动跳过生成；`bindPWA` 检测到 `host()` 存在时自动跳过注册。
+
 <a id="storage"></a>
 ## 本地存储 `app.storage`
 

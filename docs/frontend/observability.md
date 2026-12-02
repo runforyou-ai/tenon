@@ -2,7 +2,7 @@
 
 浏览器中的错误、请求和性能由观测平台的浏览器 SDK 收集，默认集成 [OpenObserve](https://openobserve.ai/)。`tenon init` 与 `tenon add frontend` 生成的前端已默认安装 `@openobserve/browser-rum` 与 `@openobserve/browser-logs`，并在 `src/client.tsx`、`src/observe.ts`、`src/router.tsx` 和 `src/routes/__root.tsx` 中完成接线。
 
-运行时配置由后端配置文件的 `telemetry.browser` 段经 Go 注入页面（`<meta name="tenon-telemetry">`）：未填写时（例如本地开发）不初始化、不发任何请求；生产配置填好 `site` 和 `client_token` 后自动生效，Go 默认 CSP 也会自动放行上报域名与 `worker-src blob:`。框架同时补上 SDK 做不到的三件事：`@tenon/ui` 的 `createApp({ onError })` 交出路由错误组件接住的错误；请求带上 `traceparent`，后端链路接在浏览器之后；`@tenon/start/vite` 的 `tenon({ sourcemaps })` 生成 source map 但不放进构建结果。
+运行时配置由后端配置文件的 `telemetry.browser` 段经 Go 注入页面（`<meta name="tenon-telemetry">`）：未填写时（例如本地开发）不初始化、不发任何请求；生产配置填好 `site` 和 `client_token` 后自动生效，Go 默认 CSP 也会自动放行上报域名与 `worker-src 'self' blob:`。框架同时补上 SDK 做不到的三件事：`@tenon/ui` 的 `createApp({ onError })` 交出路由错误组件接住的错误；请求带上 `traceparent`，后端链路接在浏览器之后；`@tenon/start/vite` 的 `tenon({ sourcemaps })` 生成 source map 但不放进构建结果。
 
 <a id="installing"></a>
 ## 运行时配置与浏览器 SDK（OpenObserve）
@@ -134,4 +134,4 @@ curl -fsS -X POST "https://o2.example.com/api/default/sourcemaps" \
 ## 隐私与内容安全策略
 
 - `defaultPrivacyLevel` 保持 `mask-user-input`，会话回放中输入框的内容被遮盖。页面上展示的业务数据同样会被录下：按需要用 `mask`，或者只对出错的会话开启回放（`sessionReplaySampleRate: 0`，出错时调用 `startSessionReplayRecording()`）。
-- 加了内容安全策略（CSP）时，`connect-src` 要包含 OpenObserve 的地址，否则上报被拒绝；会话回放用 Web Worker，需要 `worker-src blob:`，否则录制静默失败。
+- 加了内容安全策略（CSP）时，`connect-src` 要包含 OpenObserve 的地址，否则上报被拒绝；会话回放用 Web Worker，需要 `worker-src 'self' blob:`，否则录制静默失败，同时放行同源 Service Worker。

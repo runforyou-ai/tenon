@@ -15,12 +15,14 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
+import { PWA_NAVIGATE_EVENT, pwaPlugin } from "./pwa.js"
 import { versionPlugin } from "./version.js"
 
 /** Go 为页面请求生成的 CSP nonce 的请求头，同 headers.ts 的 HeaderNonce。 */
 export const HeaderNonce = "X-CSP-Nonce"
 /** 构建时写在页面中的占位 nonce，Go 返回页面时换成本次请求的，同 headers.ts 的 PrerenderNonce。 */
 export const PrerenderNonce = "__tenon_csp_nonce__"
+export { PWA_NAVIGATE_EVENT }
 
 /**
  * 读取前端目录（dir，默认当前目录，即 vite 运行的目录）中 package.json 的 tenon 字段：挂载路径 base 和
@@ -110,5 +112,7 @@ export function tenon(options = {}) {
     tanstackStart(startOptions(ssr, process.env.TENON_RENDER === "csr" ? [] : (options.prerender ?? []))),
     viteReact(),
     versionPlugin({ version: options.version, sourcemaps: options.sourcemaps }),
+    // 为桌面等宿主构建时（TENON_RENDER=csr）不生成 PWA 清单与 Service Worker。
+    ...(options.pwa && process.env.TENON_RENDER !== "csr" ? [pwaPlugin(options.pwa)] : []),
   ]
 }

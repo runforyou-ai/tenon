@@ -29,13 +29,15 @@ const shellPage = `<!doctype html><script nonce="__tenon_csp_nonce__">boot()</sc
 // spaDist 是两个只在浏览器中渲染的前端：web 挂在 /，admin 挂在 /admin/。
 func spaDist() fstest.MapFS {
 	return testDist([]Entry{{Name: "web", Base: "/"}, {Name: "admin", Base: "/admin/"}}, map[string]string{
-		"web/_shell.html":           shellPage,
-		"web/index.html":            `<h1 nonce="__tenon_csp_nonce__">home</h1>`,
-		"web/docs/intro/index.html": "<h1>intro</h1>",
-		"web/assets/app-1.js":       "console.log(1)",
-		"web/version.json":          `{"version":"v1"}`,
-		"admin/_shell.html":         "<!doctype html><title>admin</title>",
-		"admin/assets/admin-1.js":   "admin()",
+		"web/_shell.html":            shellPage,
+		"web/index.html":             `<h1 nonce="__tenon_csp_nonce__">home</h1>`,
+		"web/docs/intro/index.html":  "<h1>intro</h1>",
+		"web/assets/app-1.js":        "console.log(1)",
+		"web/version.json":           `{"version":"v1"}`,
+		"admin/_shell.html":          "<!doctype html><title>admin</title>",
+		"admin/assets/admin-1.js":    "admin()",
+		"admin/manifest.webmanifest": `{"name":"admin"}`,
+		"admin/sw.js":                "self.addEventListener('install',()=>{})",
 	})
 }
 
@@ -130,6 +132,16 @@ func TestStatic(t *testing.T) {
 	}
 	if r := do(t, handler, http.MethodGet, "/version.json"); r.status != http.StatusOK || r.header.Get("Cache-Control") != "no-cache" {
 		t.Fatalf("version.json: %+v", r)
+	}
+	if r := do(t, handler, http.MethodGet, "/admin/manifest.webmanifest"); r.status != http.StatusOK ||
+		r.header.Get("Content-Type") != "application/manifest+json; charset=utf-8" ||
+		r.header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("manifest.webmanifest: %+v", r)
+	}
+	if r := do(t, handler, http.MethodGet, "/admin/sw.js"); r.status != http.StatusOK ||
+		!strings.HasPrefix(r.header.Get("Content-Type"), "text/javascript") ||
+		r.header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("sw.js: %+v", r)
 	}
 	// 挂载路径最长的前端优先：/admin/assets 下的文件不会落到 web。
 	for _, target := range []string{"/assets/missing.js", "/admin/assets/app-1.js", "/__tenon/print/invoice"} {
@@ -346,7 +358,7 @@ func TestBrowserTelemetryInjection(t *testing.T) {
 		t.Fatalf("telemetry meta must be injected before </head>: %s", webRes.body)
 	}
 	csp := webRes.header.Get("Content-Security-Policy")
-	for _, want := range []string{"connect-src 'self' https://o2.example.com", "worker-src blob:"} {
+	for _, want := range []string{"connect-src 'self' https://o2.example.com", "worker-src 'self' blob:"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("csp %q missing %q", csp, want)
 		}

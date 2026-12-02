@@ -1,0 +1,247 @@
+// 轻量 PWA 插件（@tenon/start/vite 的一部分）：构建与开发时按挂载路径（base）生成 manifest.webmanifest
+// 和不拦截缓存的极简 sw.js，并向前端注入清单、Service Worker、作用域与主题色环境变量。
+// 用 JavaScript 编写，原因同 vite.js。类型见 pwa.d.ts。
+
+/** Service Worker 点击通知后向已打开页面发送路由跳转消息的事件名。 */
+export const PWA_NAVIGATE_EVENT = "tenon:navigate"
+
+const MANIFEST_FILE = "manifest.webmanifest"
+const SW_FILE = "sw.js"
+
+/**
+ * 把图标、start_url 等路径解析为相对于站点根路径的地址：已经是绝对 URL 或以 / 开头时保持不变，
+ * 其余相对路径拼到前缀 prefix（以 / 结尾）之后。
+ *
+ * @param {string} value
+ * @param {string} prefix
+ * @returns {string}
+ */
+function resolveBasePath(value, prefix) {
+  if (/^https?:\/\//i.test(value) || value.startsWith("/")) {
+    return value
+  }
+  const clean = value.replace(/^\.\//, "").replace(/^\/+/, "")
+  return `${prefix}${clean}`
+}
+
+/**
+ * 按文件扩展名推导常见 PWA 图标的 MIME 类型。
+ *
+ * @param {string} src
+ * @returns {string | undefined}
+ */
+function inferIconType(src) {
+  const path = src.split(/[?#]/, 1)[0].toLowerCase()
+  if (path.endsWith(".png")) return "image/png"
+  if (path.endsWith(".svg")) return "image/svg+xml"
+  if (path.endsWith(".webp")) return "image/webp"
+  return undefined
+}
+
+/**
+ * 判断图标是否适合作为 iOS 主屏图标（非纯 maskable 的 PNG）。
+ *
+ * @param {{ src: string, sizes?: string, type?: string, purpose?: string }} icon
+ * @returns {boolean}
+ */
+function isAppleIconCandidate(icon) {
+  const path = icon.src.split(/[?#]/, 1)[0].toLowerCase()
+  const isPng = icon.type === "image/png" || path.endsWith(".png")
+  if (!isPng) return false
+  if (!icon.purpose) return true
+  return icon.purpose.split(/\s+/).includes("any")
+}
+
+/**
+ * 从配置中挑选 iOS apple-touch-icon：显式传入时直接解析，否则按 180x180、192x192、首个通用 PNG 顺序回退。
+ *
+ * @param {string | undefined} explicit
+ * @param {{ src: string, sizes?: string, type?: string, purpose?: string }[]} icons
+ * @param {string} prefix
+ * @returns {string}
+ */
+function pickAppleTouchIcon(explicit, icons, prefix) {
+  if (explicit) return resolveBasePath(explicit, prefix)
+  const candidates = icons.filter(isAppleIconCandidate)
+  const pick =
+    candidates.find((icon) => icon.sizes?.split(/\s+/).includes("180x180")) ??
+    candidates.find((icon) => icon.sizes?.split(/\s+/).includes("192x192")) ??
+    candidates[0]
+  return pick?.src ?? ""
+}
+
+/**
+ * 生成极简 Service Worker 源码：不注册 fetch 监听（避免缓存动态 CSP nonce 页面或干扰 version.json 更新），
+ * 仅在点击通知时唤醒或打开同作用域窗口并通知前端跳转目标路由。
+ *
+ * @param {string} [scope]
+ * @returns {string}
+ */
+export function serviceWorkerSource(scope = "/") {
+  return [
+    `const NAVIGATE_EVENT = ${JSON.stringify(PWA_NAVIGATE_EVENT)}`,
+    `const SCOPE_PATH = ${JSON.stringify(scope)}`,
+    "",
+    "function inScope(pathname, scope) {",
+    '  if (scope === "/") return true',
+    '  const bare = scope.endsWith("/") ? scope.slice(0, -1) : scope',
+    '  return pathname === bare || pathname.startsWith(bare + "/")',
+    "}",
+    "",
+    'self.addEventListener("install", () => {',
+    "  self.skipWaiting()",
+    "})",
+    "",
+    'self.addEventListener("activate", (event) => {',
+    "  event.waitUntil(self.clients.claim())",
+    "})",
+    "",
+    'self.addEventListener("notificationclick", (event) => {',
+    "  event.notification.close()",
+    "  const data = event.notification.data",
+    '  const rawPath = typeof data === "string" ? data : data && typeof data.path === "string" ? data.path : SCOPE_PATH',
+    "  const scopeUrl = new URL(SCOPE_PATH, self.location.origin)",
+    "  let targetUrl",
+    "  try {",
+    "    targetUrl = new URL(rawPath, scopeUrl)",
+    "  } catch {",
+    "    targetUrl = scopeUrl",
+    "  }",
+    "  if (targetUrl.origin !== self.location.origin) {",
+    "    targetUrl = scopeUrl",
+    "  }",
+    "  const targetPath = targetUrl.pathname + targetUrl.search + targetUrl.hash",
+    "  event.waitUntil(",
+    '    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {',
+    "      if (inScope(targetUrl.pathname, SCOPE_PATH)) {",
+    "        const scoped = clients.filter((client) => {",
+    "          try {",
+    "            const url = new URL(client.url)",
+    "            return url.origin === self.location.origin && inScope(url.pathname, SCOPE_PATH)",
+    "          } catch {",
+    "            return false",
+    "          }",
+    "        })",
+    "        const target =",
+    "          scoped.find((c) => c.focused) ??",
+    '          scoped.find((c) => c.visibilityState === "visible") ??',
+    "          scoped[0]",
+    "        if (target) {",
+    "          target.postMessage({ type: NAVIGATE_EVENT, path: targetPath })",
+    '          if ("focus" in target) await target.focus()',
+    "          return",
+    "        }",
+    "      }",
+    "      if (self.clients.openWindow) {",
+    "        await self.clients.openWindow(targetUrl.href)",
+    "      }",
+    "    }),",
+    "  )",
+    "})",
+    "",
+  ].join("\n")
+}
+
+/**
+ * 轻量 PWA Vite 插件：在开发服务器与客户端构建产物中提供 manifest.webmanifest 与极简 sw.js，
+ * 并向 import.meta.env 注入 TENON_PWA_* 环境变量（SSR 与客户端同步可见，供根路由 <head> 渲染）。
+ *
+ * @param {import("./pwa").PwaOptions} options
+ * @returns {import("vite").Plugin}
+ */
+export function pwaPlugin(options) {
+  if (!options || typeof options.name !== "string" || options.name.trim() === "") {
+    throw new Error("@tenon/start: pwa.name is required")
+  }
+  if (options.scope !== undefined && !options.scope.startsWith("/")) {
+    throw new Error("@tenon/start: pwa.scope must start with /")
+  }
+
+  let manifestUrl = `/${MANIFEST_FILE}`
+  let swUrl = `/${SW_FILE}`
+  let manifestSource = ""
+  let swSource = ""
+  const swEnabled = options.serviceWorker !== false
+
+  return {
+    name: "tenon:pwa",
+    config(config) {
+      const base = config.base && config.base !== "./" ? config.base : "/"
+      const prefix = base.endsWith("/") ? base : `${base}/`
+      const scope = options.scope ?? prefix
+      const startUrl = resolveBasePath(options.startUrl ?? prefix, prefix)
+      const id = options.id ?? scope
+      const display = options.display ?? "standalone"
+      const icons = (options.icons ?? []).map((icon) => {
+        const src = resolveBasePath(icon.src, prefix)
+        const type = icon.type ?? inferIconType(src)
+        return {
+          src,
+          ...(icon.sizes ? { sizes: icon.sizes } : {}),
+          ...(type ? { type } : {}),
+          ...(icon.purpose ? { purpose: icon.purpose } : {}),
+        }
+      })
+      const appleTouchIcon = pickAppleTouchIcon(options.appleTouchIcon, icons, prefix)
+
+      manifestUrl = `${prefix}${MANIFEST_FILE}`
+      swUrl = swEnabled ? `${prefix}${SW_FILE}` : ""
+      manifestSource = `${JSON.stringify(
+        {
+          id,
+          name: options.name,
+          short_name: options.shortName ?? options.name,
+          ...(options.description ? { description: options.description } : {}),
+          ...(options.lang ? { lang: options.lang } : {}),
+          start_url: startUrl,
+          scope,
+          display,
+          ...(options.themeColor ? { theme_color: options.themeColor } : {}),
+          ...(options.backgroundColor ? { background_color: options.backgroundColor } : {}),
+          ...(icons.length > 0 ? { icons } : {}),
+        },
+        null,
+        2,
+      )}\n`
+      swSource = swEnabled ? serviceWorkerSource(scope) : ""
+
+      return {
+        define: {
+          "import.meta.env.TENON_PWA_MANIFEST_URL": JSON.stringify(manifestUrl),
+          "import.meta.env.TENON_PWA_SW_URL": JSON.stringify(swUrl),
+          "import.meta.env.TENON_PWA_SCOPE": JSON.stringify(scope),
+          "import.meta.env.TENON_PWA_THEME_COLOR": JSON.stringify(options.themeColor ?? ""),
+          "import.meta.env.TENON_PWA_APPLE_ICON": JSON.stringify(appleTouchIcon),
+        },
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          return next()
+        }
+        const pathname = (req.url ?? "").split("?")[0]
+        if (pathname === manifestUrl || pathname === `/${MANIFEST_FILE}`) {
+          res.statusCode = 200
+          res.setHeader("Content-Type", "application/manifest+json; charset=utf-8")
+          res.setHeader("Cache-Control", "no-cache")
+          return req.method === "HEAD" ? res.end() : res.end(manifestSource)
+        }
+        if (swEnabled && (pathname === swUrl || pathname === `/${SW_FILE}`)) {
+          res.statusCode = 200
+          res.setHeader("Content-Type", "text/javascript; charset=utf-8")
+          res.setHeader("Cache-Control", "no-cache")
+          return req.method === "HEAD" ? res.end() : res.end(swSource)
+        }
+        next()
+      })
+    },
+    generateBundle() {
+      if (this.environment && this.environment.name !== "client") return
+      this.emitFile({ type: "asset", fileName: MANIFEST_FILE, source: manifestSource })
+      if (swEnabled) {
+        this.emitFile({ type: "asset", fileName: SW_FILE, source: swSource })
+      }
+    },
+  }
+}

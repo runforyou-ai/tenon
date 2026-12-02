@@ -16,7 +16,7 @@ func TestCSPAddTelemetry(t *testing.T) {
 		ClientToken: "tok",
 	})
 	got := p.String()
-	if !strings.Contains(got, "connect-src 'self' https://o2.example.com") || !strings.Contains(got, "worker-src blob:") {
+	if !strings.Contains(got, "connect-src 'self' https://o2.example.com") || !strings.Contains(got, "worker-src 'self' blob:") {
 		t.Fatalf("unexpected CSP: %s", got)
 	}
 }

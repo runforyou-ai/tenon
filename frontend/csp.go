@@ -67,11 +67,11 @@ func (c *CSP) AddWorkerSrc(sources ...string) {
 	c.WorkerSrc = appendUniqueSources(c.WorkerSrc, sources...)
 }
 
-// AddTelemetry 在启用浏览器端观测配置时向 connect-src 与 worker-src 追加上报源与 blob:。
+// AddTelemetry 在启用浏览器端观测配置时向 connect-src 追加上报源，并向 worker-src 追加 'self' 与 blob:。
 func (c *CSP) AddTelemetry(cfg telemetry.BrowserConfig) {
 	if origin := cfg.Origin(); origin != "" {
 		c.AddConnectSrc(origin)
-		c.AddWorkerSrc("blob:")
+		c.AddWorkerSrc("'self'", "blob:")
 	}
 }
 
