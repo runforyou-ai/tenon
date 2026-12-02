@@ -1,7 +1,7 @@
 // 登录表单（LoginForm）与两步邮箱验证码重置密码表单（ForgotPasswordForm）。
 // 放在 CenteredAuthLayout、SplitAuthLayout 等认证页布局中，字段错误显示在输入框下，全局错误显示在表单顶部。
 
-import { Alert, Anchor, Button, Group, PasswordInput, PinInput, Stack, Text, TextInput } from "@mantine/core"
+import { Alert, Anchor, Button, Checkbox, Group, PasswordInput, PinInput, Stack, Text, TextInput } from "@mantine/core"
 import { IconAlertTriangle, IconLock, IconMail } from "@tabler/icons-react"
 import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { useApp } from "../app/app"
@@ -25,11 +25,11 @@ export type LoginFormStep = "credentials" | "two_factor" | "enroll" | "recovery_
 /** LoginForm 的选项。 */
 export interface LoginFormProps {
   /** 调用应用的登录接口：一步登录时写入会话 cookie，需二次验证或强制绑定时返回对应的挑战对象。 */
-  login: (values: { email: string; password: string }) => Promise<unknown>
+  login: (values: { email: string; password: string; remember?: boolean }) => Promise<unknown>
   /** 提交两步认证验证码或恢复码，验证通过后服务端写入会话 cookie。 */
-  verifyTwoFactor?: (values: { pending: string; code: string }) => Promise<unknown>
+  verifyTwoFactor?: (values: { pending: string; code: string; remember?: boolean }) => Promise<unknown>
   /** 强制开启两步认证时提交 6 位动态码，服务端启用两步认证并写入会话 cookie，返回 8 个恢复码。 */
-  completeEnroll?: (values: { enroll: string; code: string }) => Promise<TwoFactorCodesData>
+  completeEnroll?: (values: { enroll: string; code: string; remember?: boolean }) => Promise<TwoFactorCodesData>
   /** 外部（例如 DevSignIn）触发的两步认证或强制绑定挑战。 */
   challenge?: TwoFactorLoginResult | null
   /** 步骤切换时的通知回调。 */
@@ -50,6 +50,12 @@ export interface LoginFormProps {
   submitSize?: "xs" | "sm" | "md" | "lg"
   /** 是否在邮箱与密码输入框左侧显示图标（邮箱与锁图标）。 */
   leftIcons?: boolean
+  /** 显示“记住我”勾选框，并在提交 login、verifyTwoFactor、completeEnroll 时附带 remember 字段；默认 false。 */
+  remember?: boolean
+  /** “记住我”勾选框的初始状态；默认 false，在 remember 为 true 时生效。 */
+  defaultRemember?: boolean
+  /** 自定义“记住我”勾选框文案，默认 tenon.login.remember。 */
+  rememberLabel?: ReactNode
 }
 
 type FlowState =
@@ -73,11 +79,15 @@ export function LoginForm({
   submitLabel,
   submitSize,
   leftIcons = false,
+  remember = false,
+  defaultRemember = false,
+  rememberLabel,
 }: LoginFormProps): ReactNode {
   const app = useApp()
   const t = useText()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [rememberMe, setRememberMe] = useState(defaultRemember)
   const [code, setCode] = useState("")
   const [flow, setFlow] = useState<FlowState>({ kind: "credentials" })
   const [errors, setErrors] = useState<ReturnType<typeof serverErrors>>({ fields: {} })
@@ -123,7 +133,7 @@ export function LoginForm({
     setPending(true)
     setErrors({ fields: {} })
     try {
-      const result = await login({ email, password })
+      const result = await login(remember ? { email, password, remember: rememberMe } : { email, password })
       const next = asTwoFactorChallenge(result)
       if (next?.status === "two_factor_required" && next.pending) {
         setCode("")
@@ -160,7 +170,11 @@ export function LoginForm({
     setPending(true)
     setErrors({ fields: {} })
     try {
-      await verifyTwoFactor({ pending: flow.pending, code: trimmed })
+      await verifyTwoFactor(
+        remember
+          ? { pending: flow.pending, code: trimmed, remember: rememberMe }
+          : { pending: flow.pending, code: trimmed },
+      )
       await app.session.signIn()
       await app.redirectAfterSignIn(redirect)
     } catch (err) {
@@ -175,7 +189,11 @@ export function LoginForm({
     setPending(true)
     setErrors({ fields: {} })
     try {
-      const res = await completeEnroll({ enroll: flow.enroll, code: totpCode })
+      const res = await completeEnroll(
+        remember
+          ? { enroll: flow.enroll, code: totpCode, remember: rememberMe }
+          : { enroll: flow.enroll, code: totpCode },
+      )
       setFlow({ kind: "recovery_codes", codes: res.recovery_codes })
     } catch (err) {
       setErrors(serverErrors(err))
@@ -324,10 +342,22 @@ export function LoginForm({
           }}
           error={errors.fields.password}
         />
-        {forgot && (
-          <Text size="sm" ta="right" mt={-8}>
-            {forgot}
-          </Text>
+        {(remember || forgot) && (
+          <Group justify={remember ? "space-between" : "flex-end"} align="center" gap="xs" mt={remember ? -4 : -8}>
+            {remember && (
+              <Checkbox
+                size="sm"
+                label={rememberLabel ?? t("tenon.login.remember")}
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.currentTarget.checked)}
+              />
+            )}
+            {forgot && (
+              <Text size="sm" component="span">
+                {forgot}
+              </Text>
+            )}
+          </Group>
         )}
         <Button type="submit" loading={pending} fullWidth size={submitSize} mt="xs">
           {submitLabel ?? t("tenon.login.submit")}

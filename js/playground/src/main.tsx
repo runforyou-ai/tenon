@@ -678,6 +678,7 @@ function CenteredLogin(): ReactNode {
         login={async () =>
           Promise.reject({ status: 401, code: "auth.invalid_credentials", detail: "邮箱或密码不对", fields: [] })
         }
+        remember
         forgot={<AnchorLink to="/centered">忘记密码？</AnchorLink>}
       />
     </CenteredAuthLayout>
@@ -727,6 +728,7 @@ function SplitLogin(): ReactNode {
         login={async () =>
           Promise.reject({ status: 401, code: "auth.invalid_credentials", detail: "邮箱或密码不对", fields: [] })
         }
+        remember
         forgot={<AnchorLink to="/split">忘记密码？</AnchorLink>}
       />
     </SplitAuthLayout>
