@@ -776,7 +776,7 @@ func TestDeployConfigOnlySkipsBuildUploadAndMigrate(t *testing.T) {
 		ConfigSHA256: "oldcfg",
 		Kind:         deploy.ReleaseKindFull,
 	})
-	var uploadedBin, ranMigrate, ranConfigCheck bool
+	var uploadedBin, ranMigrate, ranConfigCheck, guardedSameInode bool
 	var wroteManifest deploy.Manifest
 	runner := &fakeRunner{
 		onRun: func(_ deploy.Host, script string, stdin []byte) (string, string, error) {
@@ -795,6 +795,8 @@ func TestDeployConfigOnlySkipsBuildUploadAndMigrate(t *testing.T) {
 				ranConfigCheck = true
 			case strings.Contains(script, "manifest.json") && strings.Contains(script, "sudo install -m 644"):
 				_ = json.Unmarshal(stdin, &wroteManifest)
+			case strings.Contains(script, "if ! sudo test '/opt/blog/releases/0006/blog' -ef '/opt/blog/bin/blog'; then"):
+				guardedSameInode = true
 			case strings.Contains(script, "--help"):
 				return "no\n", "", nil
 			}
@@ -812,8 +814,8 @@ func TestDeployConfigOnlySkipsBuildUploadAndMigrate(t *testing.T) {
 	if rep.ReleaseID != 6 || rep.Kind != deploy.ReleaseKindConfig || rep.Version != "v1.2.0" || rep.BinSHA256 != "deadbeef" {
 		t.Fatalf("unexpected report: %+v", rep)
 	}
-	if uploadedBin || ranMigrate || !ranConfigCheck {
-		t.Errorf("uploadedBin=%v ranMigrate=%v ranConfigCheck=%v", uploadedBin, ranMigrate, ranConfigCheck)
+	if uploadedBin || ranMigrate || !ranConfigCheck || !guardedSameInode {
+		t.Errorf("uploadedBin=%v ranMigrate=%v ranConfigCheck=%v guardedSameInode=%v", uploadedBin, ranMigrate, ranConfigCheck, guardedSameInode)
 	}
 	if wroteManifest.ReleaseID != 6 || wroteManifest.Kind != deploy.ReleaseKindConfig || wroteManifest.FromRelease != 5 {
 		t.Errorf("manifest = %+v", wroteManifest)

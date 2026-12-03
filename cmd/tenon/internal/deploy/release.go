@@ -1464,14 +1464,19 @@ func switchHost(ctx context.Context, r Runner, t Target, h Host, releaseID int, 
 	}
 
 	// 2. 原子替换二进制（硬链+mv，兼顾 tableflip 的 /proc/self/exe）、config 软链与 current 软链，并追加 history.jsonl。
+	// 当新发布复用当前二进制（如仅配置发布或同二进制回滚）时，releaseBin 与 liveBin 指向同一 inode，跳过替换并清理残留的 .new 文件。
 	histLine, err := json.Marshal(hist)
 	if err != nil {
 		return "", err
 	}
 	var swap strings.Builder
 	fmt.Fprintf(&swap, "set -e\n")
-	fmt.Fprintf(&swap, "sudo ln -f %s %s\n", shellQuote(releaseBin), shellQuote(liveBinNew))
-	fmt.Fprintf(&swap, "sudo mv -f %s %s\n", shellQuote(liveBinNew), shellQuote(liveBin))
+	fmt.Fprintf(&swap, "if ! sudo test %s -ef %s; then\n", shellQuote(releaseBin), shellQuote(liveBin))
+	fmt.Fprintf(&swap, "  sudo ln -f %s %s\n", shellQuote(releaseBin), shellQuote(liveBinNew))
+	fmt.Fprintf(&swap, "  sudo mv -f %s %s\n", shellQuote(liveBinNew), shellQuote(liveBin))
+	fmt.Fprintf(&swap, "else\n")
+	fmt.Fprintf(&swap, "  sudo rm -f %s\n", shellQuote(liveBinNew))
+	fmt.Fprintf(&swap, "fi\n")
 	if hasConfig {
 		liveCfg := path.Join(t.Dir, "config")
 		liveCfgNew := liveCfg + ".new"
