@@ -71,14 +71,76 @@ function pickAppleTouchIcon(explicit, icons, prefix) {
 }
 
 /**
- * 生成极简 Service Worker 源码：不注册 fetch 监听（避免缓存动态 CSP nonce 页面或干扰 version.json 更新），
- * 仅在点击通知时唤醒或打开同作用域窗口并通知前端跳转目标路由。
+ * 对插入内联 HTML 的纯文本进行实体转义。
  *
- * @param {string} [scope]
+ * @param {string} value
  * @returns {string}
  */
-export function serviceWorkerSource(scope = "/") {
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+}
+
+/**
+ * 构建用于浏览器导航请求失败时的自包含离线兜底 HTML，零外部资源与内联脚本以通过严格 CSP。
+ *
+ * @param {{ offlineFallback?: boolean | import("./pwa").PwaOfflineFallbackOptions; name?: string; lang?: string }} [options]
+ * @returns {string}
+ */
+function buildOfflineHtml(options) {
+  const cfg = typeof options?.offlineFallback === "object" && options.offlineFallback ? options.offlineFallback : {}
+  const lang = options?.lang || "zh-CN"
+  const isZh = lang.toLowerCase().startsWith("zh")
+  const title = cfg.title ?? options?.name ?? (isZh ? "网络已断开" : "Offline")
+  const message =
+    cfg.message ??
+    (isZh ? "当前网络不可用，恢复连接后可重新加载。" : "You are offline. Check your connection and try again.")
+  const retryLabel = cfg.retryLabel ?? (isZh ? "重新加载" : "Retry")
+  const htmlLang = escapeHtml(lang)
+  const htmlTitle = escapeHtml(title)
+  const htmlMessage = escapeHtml(message)
+  const htmlRetry = escapeHtml(retryLabel)
   return [
+    "<!doctype html>",
+    `<html lang="${htmlLang}">`,
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
+    `<title>${htmlTitle}</title>`,
+    "<style>",
+    ":root{color-scheme:light dark;--bg:#f8f9fb;--card:#ffffff;--fg:#1f232b;--muted:#5f6878;--bd:#e5e8ee;--btn:#343a46;--btn-fg:#ffffff}",
+    "@media(prefers-color-scheme:dark){:root{--bg:#14161b;--card:#1a1d23;--fg:#d6d9df;--muted:#8b919e;--bd:#2c3039;--btn:#d6d9df;--btn-fg:#14161b}}",
+    "*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
+    ".card{width:100%;max-width:360px;padding:28px 24px;border:1px solid var(--bd);border-radius:14px;background:var(--card);text-align:center}",
+    "h1{margin:0 0 8px;font-size:17px;font-weight:600}p{margin:0 0 20px;font-size:14px;line-height:1.55;color:var(--muted)}",
+    ".btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 18px;border-radius:8px;background:var(--btn);color:var(--btn-fg);font-size:14px;font-weight:500;text-decoration:none}",
+    "</style>",
+    "</head>",
+    "<body>",
+    '<main class="card">',
+    `<h1>${htmlTitle}</h1>`,
+    `<p>${htmlMessage}</p>`,
+    `<a href="" class="btn">${htmlRetry}</a>`,
+    "</main>",
+    "</body>",
+    "</html>",
+  ].join("")
+}
+
+/**
+ * 生成极简 Service Worker 源码：默认不注册 fetch 监听（避免缓存动态 CSP nonce 页面或干扰 version.json 更新）；
+ * 启用 offlineFallback 时仅在页面导航请求（mode === "navigate"）失败时返回内联离线兜底页。
+ *
+ * @param {string} [scope]
+ * @param {{ offlineFallback?: boolean | import("./pwa").PwaOfflineFallbackOptions; name?: string; lang?: string }} [options]
+ * @returns {string}
+ */
+export function serviceWorkerSource(scope = "/", options) {
+  const lines = [
     `const NAVIGATE_EVENT = ${JSON.stringify(PWA_NAVIGATE_EVENT)}`,
     `const SCOPE_PATH = ${JSON.stringify(scope)}`,
     "",
@@ -177,7 +239,27 @@ export function serviceWorkerSource(scope = "/") {
     "  )",
     "})",
     "",
-  ].join("\n")
+  ]
+  if (options?.offlineFallback) {
+    lines.push(
+      `const OFFLINE_HTML = ${JSON.stringify(buildOfflineHtml(options))}`,
+      "",
+      'self.addEventListener("fetch", (event) => {',
+      '  if (event.request.mode !== "navigate") return',
+      "  event.respondWith(",
+      "    fetch(event.request).catch(",
+      "      () =>",
+      "        new Response(OFFLINE_HTML, {",
+      "          status: 503,",
+      '          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },',
+      "        }),",
+      "    ),",
+      "  )",
+      "})",
+      "",
+    )
+  }
+  return lines.join("\n")
 }
 
 /**
@@ -210,7 +292,7 @@ export function pwaPlugin(options) {
       const startUrl = resolveBasePath(options.startUrl ?? prefix, prefix)
       const id = options.id ?? scope
       const display = options.display ?? "standalone"
-      const icons = (options.icons ?? []).map((icon) => {
+      const normalizeIcon = (icon) => {
         const src = resolveBasePath(icon.src, prefix)
         const type = icon.type ?? inferIconType(src)
         return {
@@ -218,6 +300,17 @@ export function pwaPlugin(options) {
           ...(icon.sizes ? { sizes: icon.sizes } : {}),
           ...(type ? { type } : {}),
           ...(icon.purpose ? { purpose: icon.purpose } : {}),
+        }
+      }
+      const icons = (options.icons ?? []).map(normalizeIcon)
+      const shortcuts = (options.shortcuts ?? []).map((shortcut) => {
+        const shortcutIcons = (shortcut.icons ?? []).map(normalizeIcon)
+        return {
+          name: shortcut.name,
+          ...(shortcut.shortName ? { short_name: shortcut.shortName } : {}),
+          ...(shortcut.description ? { description: shortcut.description } : {}),
+          url: resolveBasePath(shortcut.url, prefix),
+          ...(shortcutIcons.length > 0 ? { icons: shortcutIcons } : {}),
         }
       })
       const appleTouchIcon = pickAppleTouchIcon(options.appleTouchIcon, icons, prefix)
@@ -234,14 +327,22 @@ export function pwaPlugin(options) {
           start_url: startUrl,
           scope,
           display,
+          ...(options.launchHandler ? { launch_handler: { client_mode: options.launchHandler.clientMode } } : {}),
           ...(options.themeColor ? { theme_color: options.themeColor } : {}),
           ...(options.backgroundColor ? { background_color: options.backgroundColor } : {}),
           ...(icons.length > 0 ? { icons } : {}),
+          ...(shortcuts.length > 0 ? { shortcuts } : {}),
         },
         null,
         2,
       )}\n`
-      swSource = swEnabled ? serviceWorkerSource(scope) : ""
+      swSource = swEnabled
+        ? serviceWorkerSource(scope, {
+            offlineFallback: options.offlineFallback,
+            name: options.name,
+            lang: options.lang,
+          })
+        : ""
 
       return {
         define: {
@@ -249,6 +350,7 @@ export function pwaPlugin(options) {
           "import.meta.env.TENON_PWA_SW_URL": JSON.stringify(swUrl),
           "import.meta.env.TENON_PWA_SCOPE": JSON.stringify(scope),
           "import.meta.env.TENON_PWA_THEME_COLOR": JSON.stringify(options.themeColor ?? ""),
+          "import.meta.env.TENON_PWA_THEME_COLOR_DARK": JSON.stringify(options.themeColorDark ?? ""),
           "import.meta.env.TENON_PWA_APPLE_ICON": JSON.stringify(appleTouchIcon),
         },
       }

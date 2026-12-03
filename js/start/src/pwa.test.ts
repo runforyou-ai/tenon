@@ -155,12 +155,78 @@ describe("pwaPlugin", () => {
     expect(() => pwaPlugin({ name: "Desk", scope: "app/" })).toThrow("pwa.scope must start with /")
   })
 
-  it("serviceWorkerSource 生成的脚本包含 push 推送展示且不包含 fetch 缓存监听器", () => {
+  it("serviceWorkerSource 生成的脚本包含 push 推送展示且默认不包含 fetch 缓存监听器", () => {
     const sw = serviceWorkerSource("/app/")
     expect(sw).toContain('self.addEventListener("push"')
     expect(sw).toContain("self.registration.showNotification")
     expect(sw).toContain('self.addEventListener("notificationclick"')
     expect(sw).not.toContain('addEventListener("fetch"')
+  })
+
+  it("启用 offlineFallback 时仅拦截导航失败请求并返回转义后的无脚本离线 HTML", () => {
+    const sw = serviceWorkerSource("/app/", {
+      name: 'Desk <"Test">',
+      lang: "zh-CN",
+      offlineFallback: {
+        message: "请检查网络 & 重试",
+        retryLabel: "刷新",
+      },
+    })
+    expect(sw).toContain('addEventListener("fetch"')
+    expect(sw).toContain('event.request.mode !== "navigate"')
+    expect(sw).toContain("status: 503")
+    expect(sw).toContain("Desk &lt;&quot;Test&quot;&gt;")
+    expect(sw).toContain("请检查网络 &amp; 重试")
+    expect(sw).toContain("刷新")
+    expect(sw).not.toContain("<script")
+  })
+
+  it("支持 launchHandler、shortcuts、themeColorDark 与 offlineFallback 构建输出", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tenon-pwa-enhanced-"))
+    await writeFile(join(root, "index.html"), '<script type="module" src="/main.js"></script>')
+    await writeFile(join(root, "main.js"), "console.log(import.meta.env.TENON_PWA_THEME_COLOR_DARK)\n")
+
+    await build({
+      root,
+      base: "/app/",
+      logLevel: "silent",
+      plugins: [
+        pwaPlugin({
+          name: "Desk",
+          themeColor: "#f8f9fb",
+          themeColorDark: "#14161b",
+          launchHandler: { clientMode: ["focus-existing", "auto"] },
+          shortcuts: [
+            {
+              name: "收件箱",
+              shortName: "收件箱",
+              url: "?go=inbox",
+              icons: [{ src: "icons/icon-192.png", sizes: "192x192" }],
+            },
+          ],
+          offlineFallback: true,
+        }),
+      ],
+    })
+
+    const manifest = JSON.parse(await readFile(join(root, "dist", "manifest.webmanifest"), "utf8"))
+    expect(manifest.launch_handler).toEqual({ client_mode: ["focus-existing", "auto"] })
+    expect(manifest.shortcuts).toEqual([
+      {
+        name: "收件箱",
+        short_name: "收件箱",
+        url: "/app/?go=inbox",
+        icons: [{ src: "/app/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+    ])
+
+    const sw = await readFile(join(root, "dist", "sw.js"), "utf8")
+    expect(sw).toContain('event.request.mode !== "navigate"')
+
+    const html = await readFile(join(root, "dist", "index.html"), "utf8")
+    const script = html.match(/src="\/app\/(assets\/[^"]+\.js)"/)?.[1]
+    const code = await readFile(join(root, "dist", script ?? ""), "utf8")
+    expect(code).toContain("#14161b")
   })
 
   it("Node 可以直接导入 pwa.js", () => {

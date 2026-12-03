@@ -65,6 +65,7 @@ export * from "./components/upload-queue"
 // ———————————————————————————— i18n ————————————————————————————
 export * from "./i18n"
 // ———————————————————————————— theme ————————————————————————————
+export { type AppFeelOptions, appHtmlProps, isStandaloneDisplay, useStandalone } from "./theme/app-feel"
 export * from "./theme/color-scheme"
 export * from "./theme/context-menu"
 export * from "./theme/core-provider"

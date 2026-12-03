@@ -88,6 +88,7 @@ export * from "./features/transfer/model"
 export * from "./features/transfer/transfer-buttons"
 export * from "./features/two-factor"
 // ———————————————————————————— theme ————————————————————————————
+export * from "./theme/app-feel"
 export * from "./theme/format"
 export * from "./theme/provider"
 export * from "./theme/timezone"

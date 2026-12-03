@@ -10,6 +10,7 @@ import {
   setAppBadge,
   showNotification,
   subscribeWebPush,
+  syncThemeColor,
   unsubscribeWebPush,
 } from "./pwa"
 
@@ -51,7 +52,30 @@ describe("pwa", () => {
     ])
     expect(pwaLinks({ manifestUrl: "", appleTouchIcon: "" })).toEqual([])
     expect(pwaMeta({ themeColor: "#112233" })).toEqual([{ name: "theme-color", content: "#112233" }])
+    expect(pwaMeta({ themeColor: "#f8f9fb", themeColorDark: "#14161b" })).toEqual([
+      { name: "theme-color", content: "#f8f9fb", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#14161b", media: "(prefers-color-scheme: dark)" },
+    ])
     expect(pwaMeta({ themeColor: "" })).toEqual([])
+  })
+
+  it("syncThemeColor 合并重复标签并移除静态 media 属性", () => {
+    const remove = vi.fn()
+    const removeAttribute = vi.fn()
+    const first = { name: "theme-color", content: "#fff", removeAttribute }
+    const second = { name: "theme-color", content: "#000", remove }
+    vi.stubGlobal("document", {
+      head: {
+        querySelectorAll: () => [first, second],
+        appendChild: vi.fn(),
+      },
+      createElement: vi.fn(),
+    })
+
+    syncThemeColor("#1a1d23")
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(removeAttribute).toHaveBeenCalledWith("media")
+    expect(first.content).toBe("#1a1d23")
   })
 
   it("setAppBadge 优先同步桌面宿主，否则调用浏览器 Badging API", async () => {

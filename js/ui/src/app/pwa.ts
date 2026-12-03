@@ -14,6 +14,8 @@ declare global {
     readonly TENON_PWA_SCOPE?: string
     /** PWA 主题色，由 @tenon/start/vite 的 pwa 插件注入。 */
     readonly TENON_PWA_THEME_COLOR?: string
+    /** PWA 暗色模式初始主题色，由 @tenon/start/vite 的 pwa 插件注入。 */
+    readonly TENON_PWA_THEME_COLOR_DARK?: string
     /** iOS 主屏图标地址，由 @tenon/start/vite 的 pwa 插件注入。 */
     readonly TENON_PWA_APPLE_ICON?: string
   }
@@ -38,7 +40,17 @@ export interface PwaLinksOptions {
 
 /** pwaMeta 的选项。未传入时默认读取 @tenon/start/vite 注入的环境变量。 */
 export interface PwaMetaOptions {
+  /** 亮色模式或默认系统标题栏、状态栏主题色。 */
   themeColor?: string
+  /** 暗色模式初始系统标题栏、状态栏主题色；与 themeColor 同时提供时分别带上 prefers-color-scheme 媒体查询。 */
+  themeColorDark?: string
+}
+
+/** 浏览器 head 中的 theme-color 元标签条目。 */
+export interface PwaThemeMeta {
+  name: string
+  content: string
+  media?: string
 }
 
 /** bindPWA 的选项。 */
@@ -76,10 +88,40 @@ export function pwaLinks(options: PwaLinksOptions = {}): { rel: string; href: st
   return links
 }
 
-/** 返回写入根路由 head.meta 的 PWA 元标签（theme-color）。 */
-export function pwaMeta(options: PwaMetaOptions = {}): { name: string; content: string }[] {
+/** 返回写入根路由 head.meta 的 PWA 元标签（theme-color；同时配置暗色主题色时输出明暗双标签避免冷启动闪白）。 */
+export function pwaMeta(options: PwaMetaOptions = {}): PwaThemeMeta[] {
   const themeColor = options.themeColor ?? import.meta.env?.TENON_PWA_THEME_COLOR
-  return themeColor ? [{ name: "theme-color", content: themeColor }] : []
+  const themeColorDark = options.themeColorDark ?? import.meta.env?.TENON_PWA_THEME_COLOR_DARK
+  if (themeColor && themeColorDark) {
+    return [
+      { name: "theme-color", content: themeColor, media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: themeColorDark, media: "(prefers-color-scheme: dark)" },
+    ]
+  }
+  if (themeColor) {
+    return [{ name: "theme-color", content: themeColor }]
+  }
+  if (themeColorDark) {
+    return [{ name: "theme-color", content: themeColorDark, media: "(prefers-color-scheme: dark)" }]
+  }
+  return []
+}
+
+/** 运行时同步唯一的 theme-color 元标签并移除初始静态 media 属性，使应用内手动切换配色时状态栏即时跟随。 */
+export function syncThemeColor(color: string): void {
+  if (typeof document === "undefined" || !color) return
+  const existing = document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+  let target = existing[0]
+  for (let i = 1; i < existing.length; i++) {
+    existing[i]?.remove()
+  }
+  if (!target) {
+    target = document.createElement("meta")
+    target.name = "theme-color"
+    document.head.appendChild(target)
+  }
+  target.removeAttribute("media")
+  target.content = color
 }
 
 /**

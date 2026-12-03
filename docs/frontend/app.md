@@ -332,8 +332,17 @@ bindPWA(app)
 - `FrameLayout` 和 `WorkspaceShell` 传入 `titleBadge` 时自动通过 `useAppBadge` 同步桌面宿主与浏览器 PWA 图标未读红点；自行控制角标时调用 `setAppBadge(count)`。
 - 发送系统通知时调用 `showNotification({ title, body, path })`：在桌面宿主中委托给 `host().notify`，在浏览器中优先经活跃 Service Worker 展示以支持后台唤醒并跳转 `path`。
 - 需要后台浏览器 Web Push 时，调用 `isWebPushSupported()`、`getWebPushSubscription()`、`subscribeWebPush(vapidPublicKey)` 与 `unsubscribeWebPush()` 管理订阅并同步服务端，见[浏览器推送](../features/push.md#web-push)。
-- 始终保持 `sw.js` 只处理激活、`push` 展示与 `notificationclick`，不在 Service Worker 中缓存 HTML 或接口响应。
+- 可选配置：`themeColorDark` 与 `themeColor` 配合输出明暗双 `theme-color` 元标签（运行态切换配色后调用 `syncThemeColor(color)` 同步）；`launchHandler`（如 `{ clientMode: ["focus-existing", "auto"] }`）控制单实例聚焦；`shortcuts` 定义应用快捷菜单；`offlineFallback: true` 在页面导航请求失败时返回无脚本内联离线页，同时保持不缓存任何 HTML 与接口响应。
 - 为桌面宿主构建（`TENON_RENDER=csr`）时自动跳过生成；`bindPWA` 检测到 `host()` 存在时自动跳过注册。
+
+<a id="app-feel"></a>
+## 应用原生质感
+
+`UIProvider` 默认开启应用原生质感引擎，使工作台与后台在浏览器和 PWA 窗口中呈现桌面/移动端原生应用的交互手感，同时保持 `CoreUIProvider`（官网、文档、嵌入组件）的常规网页行为：
+
+- **SSR 首帧同步**：在根路由 `<html>` 上展开 `appHtmlProps`（`<html {...mantineHtmlProps} {...appHtmlProps}>`），在 hydration 前激活壳层规则。
+- **壳层禁选与正文白名单**：壳层默认启用 `user-select: none`、`-webkit-touch-callout: none`、默认箭头光标与防幽灵拖拽；输入框、代码块、表格单元格、检查器与描述列表值自动放行文本选中，业务正文容器添加 `.tn-selectable`（或 `data-tn-selectable="true"`）即可选中复制，局部排除使用 `.tn-unselectable`。
+- **全局保护与状态订阅**：自动阻止未消费的外部文件拖入跳转及 `Mod+S`/`Mod+P` 浏览器弹窗，可通过 `UIProvider` 的 `appFeel` 属性按项配置或传 `false` 关闭；`useStandalone()` 返回当前是否运行在独立 PWA 窗口或桌面宿主中。
 
 <a id="storage"></a>
 ## 本地存储 `app.storage`

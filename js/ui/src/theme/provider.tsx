@@ -5,6 +5,7 @@ import { ModalsProvider } from "@mantine/modals"
 import { Notifications, type NotificationsProps, notifications } from "@mantine/notifications"
 import { type ReactNode, useCallback } from "react"
 import { useText } from "../i18n/i18n"
+import { type AppFeelOptions, AppFeelSync } from "./app-feel"
 import { type ContextMenuMode, type ContextMenuOptions, ContextMenuProvider, formatShortcut } from "./context-menu"
 import { CoreUIProvider, type CoreUIProviderProps } from "./core-provider"
 import { useViewportMatch, ViewportSync } from "./viewport"
@@ -13,6 +14,11 @@ const MOBILE_QUERY = "(max-width: 47.99em), ((pointer: coarse) and (max-height: 
 
 /** UIProvider 的选项。 */
 export interface UIProviderProps extends CoreUIProviderProps {
+  /**
+   * 原生应用质感配置：默认开启壳层禁选、平衡光标语义、防长按气泡、防幽灵拖拽、外部文件误拖防跳页与 Mod+S/Mod+P 拦截；
+   * 传 false 关闭，或传对象按项开关。
+   */
+  appFeel?: boolean | AppFeelOptions
   /**
    * 全局上下文菜单配置：
    *   - 省略或 "registered"：仅接管已通过 useContextMenu / DataTable 注册的元素，其余区域保留浏览器原生菜单；
@@ -36,6 +42,7 @@ export interface UIProviderProps extends CoreUIProviderProps {
  */
 export function UIProvider({
   children,
+  appFeel = true,
   contextMenu,
   notificationsPosition = "top-right",
   mobileNotificationsPosition,
@@ -61,6 +68,7 @@ export function UIProvider({
 
   return (
     <CoreUIProvider {...rest}>
+      <AppFeelSync options={appFeel} />
       <ViewportSync />
       <Notifications position={resolvedPosition} limit={4} className="tn-notifications" />
       <ModalsProvider

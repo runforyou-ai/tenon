@@ -38,6 +38,7 @@
 }
 
 :root {
+  color-scheme: light;
   --tn-canvas: var(--mantine-color-gray-0);
   --tn-navbar: var(--mantine-color-gray-1);
   --tn-surface: var(--mantine-color-white);
@@ -72,6 +73,8 @@
 }
 
 [data-mantine-color-scheme="dark"] {
+  color-scheme: dark;
+  background-color: var(--tn-canvas);
   --tn-canvas: var(--mantine-color-dark-8);
   --tn-navbar: var(--mantine-color-dark-8);
   --tn-surface: var(--mantine-color-dark-7);
@@ -94,11 +97,21 @@
   --tn-header-blur: rgba(20, 22, 27, 0.72);
 }
 
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv11", "ss01";
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent);
+  color: inherit;
 }
 
 /* 按钮类的元素用手型指针（Mantine 默认跟随浏览器，按钮是箭头）；禁用时是 not-allowed。 */
@@ -108,7 +121,6 @@ body {
 .mantine-Pagination-control,
 .mantine-SegmentedControl-label {
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 :is(.mantine-Button-root, .mantine-ActionIcon-root, .mantine-Pagination-control):is(:disabled, [data-disabled]) {
@@ -268,6 +280,11 @@ fieldset:disabled .tn-active:active {
     &:hover:not(:disabled) {
       background-color: var(--tn-menu-hover);
     }
+  }
+
+  &:active:not(:disabled) {
+    background-color: var(--tn-hover-strong);
+    transition-duration: 0ms;
   }
 
   &[data-danger] {

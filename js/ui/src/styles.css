@@ -9,6 +9,156 @@
 @import "@mantine/dates/styles.css";
 @import "mantine-datatable/styles.css";
 
+/* ———————————————— 应用原生质感壳层（[data-tn-app="true"]） ———————————————— */
+
+:root[data-tn-app="true"] {
+  background-color: var(--tn-canvas);
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+:where(:root[data-tn-app="true"]) body {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: default;
+}
+
+:root[data-tn-app="true"] :where(img, a):not([draggable="true"], [data-tn-draggable]) {
+  -webkit-user-drag: none;
+}
+
+/* 平衡原生风：交互控件与导航保留手型光标，常规壳层文本保持箭头光标。 */
+:where(:root[data-tn-app="true"])
+  :where(
+    a[href],
+    button,
+    summary,
+    [role="button"],
+    .mantine-NavLink-root,
+    .mantine-Menu-item,
+    .mantine-Tabs-tab,
+    .mantine-Combobox-option,
+    .tn-ws-module,
+    .tn-ws-mobile-tab,
+    .tn-settings-dir-item,
+    .tn-account-item,
+    .tn-nav-search,
+    .tn-tab
+  ):not(:disabled, [data-disabled], [aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+/* 内容区、代码与可编辑输入框显式放行文本选中与文本光标。 */
+:where(:root[data-tn-app="true"])
+  :where(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [readonly]
+    ),
+    textarea:not([readonly]),
+    [contenteditable="true"],
+    [contenteditable=""],
+    pre,
+    code,
+    .mantine-Code-root,
+    .mantine-Table-td,
+    .tn-datatable tbody td,
+    .tn-dl dd,
+    .tn-inspector-field-value,
+    .mantine-Alert-message,
+    .tn-selectable,
+    [data-tn-selectable="true"],
+    [data-tn-selectable=""]
+  ) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  cursor: text;
+}
+
+/* 保护嵌套在可选内容区内的操作按钮、标签与只读选择框，避免误选文字或误现文本光标。 */
+:where(:root[data-tn-app="true"])
+  :where(
+    .tn-selectable,
+    [data-tn-selectable],
+    .tn-inspector-field-value,
+    .tn-dl dd,
+    .mantine-Table-td,
+    .tn-datatable tbody td
+  )
+  :where(
+    button,
+    .mantine-Button-root,
+    .mantine-ActionIcon-root,
+    .mantine-Badge-root,
+    .mantine-Pill-root,
+    .mantine-Switch-root,
+    .mantine-Checkbox-root,
+    .mantine-SegmentedControl-root,
+    input[readonly]
+  ) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:where(:root[data-tn-app="true"])
+  :where(
+    .tn-selectable,
+    [data-tn-selectable],
+    .tn-inspector-field-value,
+    .tn-dl dd,
+    .mantine-Table-td,
+    .tn-datatable tbody td
+  )
+  :where(a[href], button:not(:disabled, [data-disabled]), input[readonly]:not(:disabled)) {
+  cursor: pointer;
+}
+
+:root[data-tn-app="true"] :is(.tn-unselectable, [data-tn-unselectable="true"], [data-tn-unselectable=""]) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: default;
+}
+
+:root[data-tn-app="true"]
+  :is(.mantine-ScrollArea-viewport, .tn-ws-main, .tn-ws-modules, .tn-pane-body, .tn-ws-mobile-hub-scroll) {
+  overscroll-behavior: contain;
+}
+
+/* 桌面端原生细型滚动条，使用零特异度选择器保留显式隐藏滚动条区域的行为。 */
+@media (hover: hover) and (pointer: fine) {
+  :where(:root[data-tn-app="true"] *) {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--tn-muted) 34%, transparent) transparent;
+  }
+
+  :where(:root[data-tn-app="true"] *)::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  :where(:root[data-tn-app="true"] *)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  :where(:root[data-tn-app="true"] *)::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tn-muted) 30%, transparent);
+  }
+
+  :where(:root[data-tn-app="true"] *)::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--tn-muted) 52%, transparent);
+  }
+}
+
 /* ———————————————— 应用外壳 ———————————————— */
 
 .tn-shell {
@@ -145,6 +295,11 @@
     &:hover {
       background-color: var(--tn-hover-strong);
     }
+  }
+
+  &:active:not([data-active]) {
+    background-color: var(--tn-hover-strong);
+    transition-duration: 0ms;
   }
 
   /* 当前页面所在的分组 */
@@ -576,8 +731,8 @@
   }
 }
 
-html:has(.tn-ws-shell[data-mobile]),
-html:has(.tn-ws-shell[data-mobile]) body {
+html:has(.tn-ws-shell),
+html:has(.tn-ws-shell) body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
@@ -688,10 +843,22 @@ html:has(.tn-ws-shell[data-mobile]) body {
   place-items: center;
   border-radius: var(--mantine-radius-md);
   color: var(--tn-muted);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
 
-  &:not([aria-current]):hover {
+  @media (hover: hover) {
+    &:not([aria-current]):hover {
+      background: var(--tn-ws-hover);
+      color: var(--tn-text);
+    }
+  }
+
+  &:active {
     background: var(--tn-ws-hover);
-    color: var(--tn-text);
+    transform: scale(0.96);
+    transition-duration: 0ms;
   }
 
   &[aria-current] {
@@ -811,6 +978,11 @@ html:has(.tn-ws-shell[data-mobile]) body {
   height: 32px;
   padding-block: 0;
   border-radius: var(--mantine-radius-sm);
+
+  &:active:not([data-active]) {
+    background: var(--tn-hover-strong);
+    transition-duration: 0ms;
+  }
 }
 
 @media (max-width: 47.99em), (pointer: coarse) {
@@ -991,7 +1163,14 @@ html:has(.tn-ws-shell[data-mobile]) body {
   gap: 3px;
   padding: 6px 4px;
   color: var(--tn-muted);
-  transition: color 120ms ease;
+  transition:
+    color 120ms ease,
+    transform 120ms ease;
+
+  &:active {
+    transform: scale(0.96);
+    transition-duration: 0ms;
+  }
 
   &[aria-current] {
     color: var(--mantine-primary-color-filled);
@@ -1131,8 +1310,15 @@ html:has(.tn-ws-shell[data-mobile]) body {
 
 @media (prefers-reduced-motion: reduce) {
   .tn-ws-secondary,
-  .tn-ws-section-chevron {
+  .tn-ws-section-chevron,
+  .tn-ws-module,
+  .tn-ws-mobile-tab {
     transition: none;
+  }
+
+  .tn-ws-module:active,
+  .tn-ws-mobile-tab:active {
+    transform: none;
   }
 }
 
