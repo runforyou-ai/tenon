@@ -1560,6 +1560,44 @@ fieldset:disabled .tn-active:active {
   outline-offset: -1.5px;
 }
 
+/* 触屏端启用长按上下文菜单的容器及其后代禁用系统选词，避免长按唤起动作表时弹出原生选词手柄。 */
+@media (hover: none), (pointer: coarse) {
+  [data-tn-context-menu-longpress="true"],
+  [data-tn-context-menu-longpress="true"]
+    :not(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* 触屏长按蓄力阶段的轻按压反馈，明确提示即将唤起上下文动作表。 */
+[data-tn-context-menu-pressing="true"] {
+  transform: scale(0.985);
+  opacity: 0.88;
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tn-context-menu-pressing="true"] {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* 触屏“选择文本”弹窗正文区：放行原生选词与复制菜单，保持舒适行距与自动换行。 */
+.tn-context-menu-select-text {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  font-size: var(--mantine-font-size-md);
+}
+
 /* 容器级溢出悬浮提示：与主题中的 Tooltip 保持一致的深色气泡外观，仅作只读展示。 */
 .tn-overflow-tooltip {
   position: fixed;

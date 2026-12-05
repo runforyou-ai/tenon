@@ -4,9 +4,9 @@
 //   - mode="global"：接管全部右键菜单，叠加内置编辑/选区/链接/图片原语与空白处兜底，按住 Shift+右键或标记 data-native-context-menu 可呼出浏览器原生菜单；
 //   - 子树可通过 useContextMenuScope 在当前路由或面板期间叠加 mode、fallback、onInspectImage 等配置。
 
-import { Menu, ScrollArea, Text, Tooltip } from "@mantine/core"
+import { Button, Group, Menu, Modal, ScrollArea, Stack, Text, Tooltip } from "@mantine/core"
 import { useOs } from "@mantine/hooks"
-import { IconSearch } from "@tabler/icons-react"
+import { IconCopy, IconCursorText, IconSearch } from "@tabler/icons-react"
 import {
   createContext,
   Fragment,
@@ -20,6 +20,7 @@ import {
 } from "react"
 import { useText } from "../../i18n/i18n"
 import {
+  CONTEXT_MENU_PRIORITY,
   type ContextMenuContribution,
   type ContextMenuResolution,
   type ContextMenuResolver,
@@ -31,8 +32,18 @@ import {
   normalizeContextMenu,
   resolveContextMenuContribution,
 } from "./model"
-import { buildPrimitiveSections, captureContextMenuSnapshot, type PrimitiveSectionOptions } from "./primitives"
-import { buildAncestorPath, collectContextMenuFromPath, hasLongPressContextMenu } from "./registry"
+import {
+  buildPrimitiveSections,
+  captureContextMenuSnapshot,
+  copyToClipboard,
+  type PrimitiveSectionOptions,
+} from "./primitives"
+import {
+  buildAncestorPath,
+  collectContextMenuFromPath,
+  findLongPressContextMenuTarget,
+  hasLongPressContextMenu,
+} from "./registry"
 import { ContextMenuSheet } from "./sheet"
 
 /** 上下文菜单接管模式：registered 仅接管已注册元素；global 接管整个文档并关闭浏览器默认右键菜单。 */
@@ -116,6 +127,13 @@ export function useContextMenuScope(options: ContextMenuOptions | null | undefin
 }
 
 let nextScopeId = 1
+
+/** 触屏长按进入按压视觉反馈的延迟（毫秒），避免普通点击或滑动误闪。 */
+const LONG_PRESS_FEEDBACK_DELAY_MS = 120
+/** 触屏长按触发底部动作表的延迟（毫秒）。 */
+const LONG_PRESS_TRIGGER_DELAY_MS = 420
+/** 触屏长按蓄力阶段挂在目标节点上的按压反馈属性名。 */
+const LONG_PRESS_PRESSING_ATTR = "data-tn-context-menu-pressing"
 
 /** 判断当前设备是否主要为粗指针触屏，移动端保留系统原生选词与长按体验。 */
 function isCoarseTouchPointer(event: MouseEvent): boolean {
@@ -232,6 +250,7 @@ function RootContextMenuProvider({
 }: ContextMenuProviderProps): ReactNode {
   const t = useText()
   const [openState, setOpenState] = useState<OpenState | null>(null)
+  const [selectTextValue, setSelectTextValue] = useState<string | null>(null)
   const seqRef = useRef(0)
   const scopesRef = useRef<ScopeEntry[]>([])
   const baseOptionsRef = useRef<ContextMenuOptions>({})
@@ -283,6 +302,31 @@ function RootContextMenuProvider({
         if (item.mode === "replace") break
       }
       const all: ContextMenuContribution[] = activeBusiness.map((item) => ({ ...item, mode: "merge" }))
+
+      if (presentation === "sheet") {
+        const selectableText = activeBusiness
+          .find((item) => Boolean(item.selectableText?.trim()))
+          ?.selectableText?.trim()
+        if (selectableText) {
+          all.push({
+            sections: [
+              {
+                id: "tenon.select_text",
+                priority: CONTEXT_MENU_PRIORITY.secondary,
+                entries: [
+                  {
+                    type: "item",
+                    id: "tenon.select_text",
+                    label: tRef.current("tenon.context_menu.select_text"),
+                    icon: <IconCursorText size={15} stroke={1.6} />,
+                    onSelect: () => setSelectTextValue(selectableText),
+                  },
+                ],
+              },
+            ],
+          })
+        }
+      }
 
       const shouldAddPrimitives =
         includePrimitives && opts.primitives && (opts.mode === "global" || activeBusiness.length > 0)
@@ -381,12 +425,26 @@ function RootContextMenuProvider({
     if (typeof document === "undefined") return
 
     let longPressTimer: number | undefined
+    let pressingTimer: number | undefined
+    let pressingTarget: HTMLElement | null = null
     let longPressTriggered = false
     let startX = 0
     let startY = 0
     let suppressClickUntil = 0
 
+    const clearPressingFeedback = () => {
+      if (pressingTimer !== undefined) {
+        window.clearTimeout(pressingTimer)
+        pressingTimer = undefined
+      }
+      if (pressingTarget) {
+        pressingTarget.removeAttribute(LONG_PRESS_PRESSING_ATTR)
+        pressingTarget = null
+      }
+    }
+
     const cancelLongPress = () => {
+      clearPressingFeedback()
       if (longPressTimer !== undefined) {
         window.clearTimeout(longPressTimer)
         longPressTimer = undefined
@@ -446,13 +504,20 @@ function RootContextMenuProvider({
             ? event.target.parentElement
             : null
       const path = typeof event.composedPath === "function" ? event.composedPath() : buildAncestorPath(targetEl)
-      if (!hasLongPressContextMenu(path)) return
+      const longPressTarget = findLongPressContextMenuTarget(path)
+      if (!longPressTarget) return
 
       startX = event.clientX
       startY = event.clientY
       const target = event.target
+      pressingTimer = window.setTimeout(() => {
+        pressingTimer = undefined
+        pressingTarget = longPressTarget
+        longPressTarget.setAttribute(LONG_PRESS_PRESSING_ATTR, "true")
+      }, LONG_PRESS_FEEDBACK_DELAY_MS)
       longPressTimer = window.setTimeout(() => {
         longPressTimer = undefined
+        clearPressingFeedback()
         const snapshot = captureContextMenuSnapshot(target, startX, startY, "pointer")
         const collected = collectContextMenuFromPath(path, snapshot)
         if (collected.contributions.length === 0) return
@@ -470,7 +535,7 @@ function RootContextMenuProvider({
           window.getSelection?.()?.removeAllRanges()
           navigator.vibrate?.(10)
         }
-      }, 480)
+      }, LONG_PRESS_TRIGGER_DELAY_MS)
     }
 
     const onPointerMove = (event: PointerEvent) => {
@@ -570,6 +635,46 @@ function RootContextMenuProvider({
       {openState && openState.presentation === "sheet" && (
         <ContextMenuSheet opened sections={openState.sections} onClose={close} />
       )}
+      <Modal
+        opened={selectTextValue !== null}
+        onClose={() => setSelectTextValue(null)}
+        title={t("tenon.context_menu.select_text")}
+        centered
+        size="md"
+        zIndex={420}
+      >
+        <Stack gap="sm">
+          <Text size="xs" c="dimmed">
+            {t("tenon.context_menu.select_text_hint")}
+          </Text>
+          <ScrollArea.Autosize mah="52dvh" type="auto">
+            <Text className="tn-selectable tn-context-menu-select-text" data-native-context-menu="true">
+              {selectTextValue ?? ""}
+            </Text>
+          </ScrollArea.Autosize>
+          <Group justify="flex-end" gap="xs" mt="xs">
+            <Button variant="default" size="sm" onClick={() => setSelectTextValue(null)}>
+              {t("tenon.common.close")}
+            </Button>
+            <Button
+              size="sm"
+              leftSection={<IconCopy size={15} stroke={1.6} />}
+              onClick={() => {
+                if (!selectTextValue) return
+                const opts = resolveEffectiveOptions(baseOptionsRef.current, scopesRef.current)
+                void copyToClipboard(selectTextValue).then((ok) => {
+                  if (ok) {
+                    opts.onCopied?.(selectTextValue)
+                    setSelectTextValue(null)
+                  }
+                })
+              }}
+            >
+              {t("tenon.context_menu.copy_all")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       {openState && openState.presentation === "menu" && (
         <Menu
           key={openState.seq}

@@ -14,8 +14,10 @@ import {
 import { buildPrimitiveSections } from "./primitives"
 import {
   collectContextMenuFromPath,
+  findLongPressContextMenuTarget,
   hasLongPressContextMenu,
   hasRegisteredContextMenu,
+  LONG_PRESS_ATTR,
   registerContextMenu,
 } from "./registry"
 
@@ -257,7 +259,23 @@ describe("节点注册表与样式完整性", () => {
       )
       expect(hasRegisteredContextMenu([bubble])).toBe(true)
       expect(hasLongPressContextMenu([bubble])).toBe(false)
+      expect(findLongPressContextMenuTarget([bubble])).toBeNull()
       unsubBubble()
+
+      // 带属性方法的节点验证长按属性自动挂载与注销清理。
+      const attrs = new Map<string, string>()
+      const attrEl = Object.assign(new FakeElement(), {
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+      }) as unknown as HTMLElement
+      const unsubAttr = registerContextMenu(attrEl, () => ({
+        sections: [{ id: "msg", entries: [{ type: "item", id: "copy", label: "复制", onSelect: () => {} }] }],
+        selectableText: "测试消息内容",
+      }))
+      expect(attrs.get(LONG_PRESS_ATTR)).toBe("true")
+      expect(findLongPressContextMenuTarget([attrEl])).toBe(attrEl)
+      unsubAttr()
+      expect(attrs.has(LONG_PRESS_ATTR)).toBe(false)
     } finally {
       globalThis.HTMLElement = origHTMLElement
     }
@@ -269,5 +287,8 @@ describe("节点注册表与样式完整性", () => {
     expect(baseCss).toContain(".tn-context-menu-action-row")
     expect(baseCss).toContain(".tn-context-menu-action-btn")
     expect(baseCss).toContain('[data-context-menu-open="true"]')
+    expect(baseCss).toContain('[data-tn-context-menu-longpress="true"]')
+    expect(baseCss).toContain('[data-tn-context-menu-pressing="true"]')
+    expect(baseCss).toContain(".tn-context-menu-select-text")
   })
 })

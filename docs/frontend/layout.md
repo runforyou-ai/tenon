@@ -374,6 +374,7 @@ return <div ref={menuRef}>{title}</div>
 ```
 
 - 在子路由中用 `useContextMenuScope({ fallback, onInspectImage })` 动态补充空白处兜底菜单或图片灯箱回调，离开路由后自动恢复；
-- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备上，已通过 `useContextMenu` 注册的元素支持长按弹出底部动作表，普通文本与输入框保留原生选词菜单；
+- 按住 `Shift + 右键` 或给容器添加 `data-native-context-menu` 属性时直接放行浏览器原生右键菜单；触屏粗指针设备上，已通过 `useContextMenu` 注册的元素默认支持长按弹出底部动作表（自动抑制容器内触屏原生选词冲突并提供按压反馈），仅需保留容器内直接长按选词时传入 `{ longPress: false }`；
+- 菜单贡献中可附加 `selectableText` 字段，仅在触屏动作表模式下自动注入“选择文本”入口，点击弹出可自由拖选文字的只读选词弹窗；
 - 菜单项支持 `type: "action-row"` 配合 `CONTEXT_MENU_PRIORITY.quick` 在菜单顶部声明横向快捷动作条；
 - 按钮或触屏兜底入口通过 `useContextMenuController().openForElement(el, event)` 复用目标元素已注册的菜单定义。

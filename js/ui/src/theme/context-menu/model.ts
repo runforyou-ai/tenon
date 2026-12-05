@@ -149,6 +149,8 @@ export interface ContextMenuContribution {
   highlightTarget?: HTMLElement | null
   /** 设为 false 时抑制本次菜单的内置编辑/选区/链接/图片原语。 */
   primitives?: boolean
+  /** 触屏动作表（sheet）模式下提供“选择文本”自由选词弹窗的纯文本内容。 */
+  selectableText?: string
 }
 
 /** 节点解析函数允许返回的简写形式。 */
