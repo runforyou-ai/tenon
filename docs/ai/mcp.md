@@ -210,9 +210,11 @@ func TestPublishTool(t *testing.T) {
 `Call` 在工具不存在或主体没有权限时返回错误；工具报告的错误在 `res.IsError` 中，`res.Text` 是模型看到的内容。工具的测试只确认参数、权限和返回值，业务规则由业务动作的测试覆盖。
 
 <a id="other-features"></a>
-## resource 和 prompt
+## resource、prompt 与远端客户端 `mcpx.NewClient`
 
 `srv.SDK()` 返回底层的 `*mcp.Server`，用 [Go SDK](https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp) 的 API 添加 resource 和 prompt。工具只用 `mcpx.Register` 登记：用 SDK 直接添加的工具没有权限检查和参数校验。
+
+应用作为客户端调用外部 Streamable HTTP MCP 服务时，使用 `mcpx.NewClient(mcpx.ClientConfig{Endpoint, HTTPClient, SignRequest})`：它自动复用底层 `ClientSession` 并在每次请求前通过 `SignRequest` 注入动态签名头，会话断开时自动重连重试一次，`ListTools` 与 `CallTool` 并发安全。
 
 <a id="ops-mcp"></a>
 ## 只读运维诊断工具集：`mcpx/opsmcp`

@@ -2,6 +2,7 @@ package vector_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -57,5 +58,55 @@ func TestDoctorBeforeMigrations(t *testing.T) {
 	store := vectortest.New(t, dbtest.Open(t, nil), vector.Model{Name: "m", Dims: dims, Embedder: aitest.NewEmbedder(dims)})
 	if res := indexResult(t, store); res.Status != doctor.Skipped {
 		t.Errorf("before migrations: %+v", res)
+	}
+}
+
+func TestDoctorDynamic(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := setup(t)
+	shared := newShared(t, f.db)
+
+	var configured bool
+	curModel := vector.Model{Name: "dyn-v1", Dims: dims, Embedder: aitest.NewEmbedder(dims)}
+	dynStore := vector.NewDynamic(shared.db, shared.client, func(context.Context) (vector.Model, error) {
+		if !configured {
+			return vector.Model{}, errors.New("not configured")
+		}
+		return curModel, nil
+	}, vector.WithPrefix(shared.prefix))
+
+	if res := indexResult(t, dynStore); res.Status != doctor.Skipped {
+		t.Fatalf("unconfigured dynamic store before index built: %+v", res)
+	}
+
+	configured = true
+	f.src.set("a", chunkDoc{Text: "付款条件"})
+	if err := chunks.Refresh(ctx, dynStore, f.src.load, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if res := indexResult(t, dynStore); res.Status != doctor.Passed {
+		t.Fatalf("built with dynamic model: %+v", res)
+	}
+	hits, err := chunks.Search(ctx, dynStore, vector.Query{Input: vector.Text("付款")})
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("dynamic search = %+v, err=%v", hits, err)
+	}
+
+	// 运行时切换模型：未声明 WithPrevious 时自检失败，声明 WithPrevious 后降为提示重建的警告。
+	prevModel := curModel
+	curModel = vector.Model{Name: "dyn-v2", Dims: dims / 2, Embedder: aitest.NewEmbedder(dims / 2)}
+	freshDyn := vector.NewDynamic(shared.db, shared.client, func(context.Context) (vector.Model, error) {
+		return curModel, nil
+	}, vector.WithPrefix(shared.prefix))
+	if res := indexResult(t, freshDyn); res.Status != doctor.Failed {
+		t.Fatalf("dynamic model changed without WithPrevious: %+v", res)
+	}
+
+	withPrev := vector.NewDynamic(shared.db, shared.client, func(context.Context) (vector.Model, error) {
+		return curModel, nil
+	}, vector.WithPrefix(shared.prefix), vector.WithPrevious(prevModel))
+	if res := indexResult(t, withPrev); res.Status != doctor.Warning {
+		t.Fatalf("dynamic model changed with WithPrevious: %+v", res)
 	}
 }

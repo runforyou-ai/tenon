@@ -3,6 +3,7 @@ package vector
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/runforyou-ai/tenon/doctor"
 )
@@ -50,7 +51,6 @@ func (s *Store) checkIndex(ctx context.Context, index string) error {
 	if st.Building.Valid {
 		versions = append(versions, int(st.Building.Int64))
 	}
-	current := modelID{s.model.Name, s.model.Dims}
 	var built []modelID // 各版本的模型，与 versions 对应；还没有建立的版本不在其中
 	for _, v := range versions {
 		info, err := s.client.GetCollectionInfo(ctx, s.collection(index, v))
@@ -62,7 +62,21 @@ func (s *Store) checkIndex(ctx context.Context, index string) error {
 		}
 		built = append(built, builtWith(info))
 	}
-	return checkModels(index, current, s.models, built, st.Building.Valid)
+	cur, err := s.currentModel(ctx)
+	if err != nil {
+		if len(built) == 0 {
+			return doctor.Skip("embedding model is not configured yet: " + err.Error())
+		}
+		return doctor.Fail("cannot resolve current embedding model: "+err.Error(),
+			"configure the embedding model or pass the existing collection model via vector.WithPrevious").See(docVector)
+	}
+	current := modelID{cur.Name, cur.Dims}
+	configured := maps.Clone(s.models)
+	if configured == nil {
+		configured = map[modelID]Model{}
+	}
+	configured[current] = cur
+	return checkModels(index, current, configured, built, st.Building.Valid)
 }
 
 // checkModels 判断索引的各个版本的模型：都要是 configured 中的模型；没有在重建、却仍是旧模型时提示。

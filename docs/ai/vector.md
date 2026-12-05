@@ -54,6 +54,7 @@ vectors := vector.New(db, qc, vector.Model{
 - `Dims` 必须与模型输出的维度一致，否则写入时报错。
 - `Embedder` 是 [ai.Embedder](chat.md#media)；分段多时用 `openai.WithBatchSize` 分批请求。
 - 多个应用共用一个 Qdrant 时，用 `vector.WithPrefix("blog_")` 给 collection 名称加前缀。
+- 需要从配置文件构造客户端时使用 `vector.Config` 与 `vector.OpenClient(cfg)`；需要在后台设置中运行时动态切换嵌入模型和维度时使用 `vector.NewDynamic(db, qc, resolve)`。
 
 <a id="defining-indexes"></a>
 ## 用 `vector.Define` 声明索引
