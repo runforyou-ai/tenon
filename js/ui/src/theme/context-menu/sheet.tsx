@@ -16,6 +16,7 @@ import {
 import { IconCheck, IconChevronLeft, IconChevronRight, IconSearch, IconX } from "@tabler/icons-react"
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react"
 import { useText } from "../../i18n/i18n"
+import { useBackDismiss } from "../back-dismiss"
 import { filterContextMenuEntries, type NormalizedContextMenuEntry, type NormalizedContextMenuSection } from "./model"
 
 type SubmenuFrame = Extract<NormalizedContextMenuEntry, { type: "submenu" }>
@@ -70,6 +71,19 @@ export function ContextMenuSheet({ opened, sections, title, zIndex = 400, onClos
     setQuery("")
     setStackIds(resolvedStack.slice(0, -1).map((item) => item.id))
   }
+
+  // 移动端按返回键或左滑手势时，子菜单先退回上一级，根目录直接关闭动作表而不离开当前页。
+  useBackDismiss(
+    opened,
+    () => {
+      if (resolvedStack.length > 0) {
+        popSubmenu()
+      } else {
+        onClose()
+      }
+    },
+    resolvedStack.length,
+  )
 
   const headerTitle = currentSub ? currentSub.label : title
 

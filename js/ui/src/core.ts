@@ -66,6 +66,7 @@ export * from "./components/upload-queue"
 export * from "./i18n"
 // ———————————————————————————— theme ————————————————————————————
 export { type AppFeelOptions, appHtmlProps, isStandaloneDisplay, useStandalone } from "./theme/app-feel"
+export { acquireBackDismiss, BACK_DISMISS_STATE_KEY, useBackDismiss } from "./theme/back-dismiss"
 export * from "./theme/color-scheme"
 export * from "./theme/context-menu"
 export * from "./theme/core-provider"

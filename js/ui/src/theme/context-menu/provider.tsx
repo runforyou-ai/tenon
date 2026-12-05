@@ -19,6 +19,7 @@ import {
   useState,
 } from "react"
 import { useText } from "../../i18n/i18n"
+import { useBackDismiss } from "../back-dismiss"
 import {
   CONTEXT_MENU_PRIORITY,
   type ContextMenuContribution,
@@ -274,6 +275,9 @@ function RootContextMenuProvider({
   const close = useCallback(() => {
     setOpenState(null)
   }, [])
+
+  // 移动端“选择文本”弹窗打开期间按返回键仅关闭弹窗，不离开当前页面。
+  useBackDismiss(selectTextValue !== null, () => setSelectTextValue(null))
 
   // 维护当前被右键的语义主体高亮属性，菜单关闭或切换目标时立刻清除。
   useEffect(() => {
