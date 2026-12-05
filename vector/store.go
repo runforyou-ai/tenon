@@ -49,20 +49,24 @@ func (m Model) check(c ai.Content) error {
 }
 
 // Store 把索引保存在 Qdrant 中。它持有应用的数据库，用来在同步时锁住 key、读取文档、记录索引的版本。
-// 用 New 创建，可以并发使用。
+// 用 New 或 NewDynamic 创建，可以并发使用。
 type Store struct {
-	db     *bun.DB
-	client *qdrant.Client
-	model  Model             // 建立新版本使用的模型
-	models map[modelID]Model // 所有模型：model 和 WithPrevious 传入的旧模型
-	prefix string
-	files  Files
+	db      *bun.DB
+	client  *qdrant.Client
+	model   Model             // 建立新版本使用的静态模型
+	resolve ModelResolver     // 可选：运行时动态解析当前模型，用于后台热修改模型与维度配置
+	models  map[modelID]Model // 所有已知模型：静态 model 和 WithPrevious 传入的旧模型
+	prefix  string
+	files   Files
 
 	opening singleflight.Group
 	mu      sync.Mutex
 	ready   map[string]collectionInfo // 已经确认模型的 collection
 	locks   map[string]*keyLock       // 进程内按 index\x00key 串行化同步，避免重复调用向量模型
 }
+
+// ModelResolver 在建表、读取或自检时按最新设置解析当前用于建索引与检索的模型。
+type ModelResolver func(ctx context.Context) (Model, error)
 
 // keyLock 串行化同一文档 key 的向量计算与写入。
 type keyLock struct {
@@ -112,6 +116,37 @@ func New(db *bun.DB, client *qdrant.Client, model Model, opts ...Option) *Store 
 	return s
 }
 
+// NewDynamic 创建按 resolve 动态获取当前向量模型的 Store，适用于模型与维度在后台运行时配置的场景。
+// db、client 或 resolve 为 nil、或 prefix 非法时 panic。
+func NewDynamic(db *bun.DB, client *qdrant.Client, resolve ModelResolver, opts ...Option) *Store {
+	if db == nil || client == nil || resolve == nil {
+		panic("vector: nil database, client or model resolver")
+	}
+	s := &Store{db: db, client: client, resolve: resolve, models: map[modelID]Model{}, ready: map[string]collectionInfo{}, locks: map[string]*keyLock{}}
+	for _, opt := range opts {
+		opt(s)
+	}
+	if !validPrefix.MatchString(s.prefix) {
+		panic(errors.Newf("vector: invalid collection prefix %q", s.prefix))
+	}
+	return s
+}
+
+// currentModel 返回当前应使用的向量模型；静态模式返回 s.model，动态模式实时调用 s.resolve 并校验必填字段。
+func (s *Store) currentModel(ctx context.Context) (Model, error) {
+	if s.resolve == nil {
+		return s.model, nil
+	}
+	m, err := s.resolve(ctx)
+	if err != nil {
+		return Model{}, errors.Wrap(err, "vector: resolve current model")
+	}
+	if m.Name == "" || m.Dims <= 0 || m.Embedder == nil {
+		return Model{}, errors.New("vector: resolved model needs a name, positive dimensions and an embedder")
+	}
+	return m, nil
+}
+
 // addModel 登记一个向量模型，名称、维度或 Embedder 缺失时 panic。
 func (s *Store) addModel(m Model) {
 	if m.Name == "" || m.Dims <= 0 || m.Embedder == nil {
@@ -149,7 +184,7 @@ type collectionInfo struct {
 	indexed bool  // 是否已确认建好全部 payload 索引
 }
 
-// open 确认 collection 存在，返回它的结构。不存在时，create 为 true 则按 s.model 和 sc 创建，否则 ok 为 false。
+// open 确认 collection 存在，返回它的结构。不存在时，create 为 true 则按当前模型和 sc 创建，否则 ok 为 false。
 // 读路径（create 为 false）只读取元信息，不执行同步 DDL；写路径（create 为 true）确保全部 payload 索引就绪。
 func (s *Store) open(ctx context.Context, collection string, sc *schema, create bool) (c collectionInfo, ok bool, err error) {
 	s.mu.Lock()
@@ -189,7 +224,7 @@ func (s *Store) load(ctx context.Context, collection string, sc *schema, create 
 	if err != nil {
 		return c, false, errors.Wrapf(err, "vector: get collection %s", collection)
 	}
-	if c.model, err = s.modelOf(collection, info); err != nil {
+	if c.model, err = s.modelOf(ctx, collection, info); err != nil {
 		return c, false, err
 	}
 	c.hybrid = info.GetConfig().GetParams().GetSparseVectorsConfig().GetMap()[vectorSparse] != nil
@@ -209,16 +244,23 @@ func (s *Store) load(ctx context.Context, collection string, sc *schema, create 
 	return c, true, nil
 }
 
-// modelOf 返回建立 collection 的模型，它必须是 Store 的模型之一。
-func (s *Store) modelOf(collection string, info *qdrant.CollectionInfo) (Model, error) {
+// modelOf 返回建立 collection 的模型，它必须是 Store 的已知模型或当前动态解析的模型之一。
+func (s *Store) modelOf(ctx context.Context, collection string, info *qdrant.CollectionInfo) (Model, error) {
 	id := builtWith(info)
-	m, ok := s.models[id]
-	if !ok {
-		return Model{}, errors.Newf("vector: collection %s was built with model %q (%d dimensions), which is not configured; "+
-			"pass it with vector.WithPrevious until a reindex with %q (%d dimensions) finishes",
-			collection, id.name, id.dims, s.model.Name, s.model.Dims)
+	if m, ok := s.models[id]; ok {
+		return m, nil
 	}
-	return m, nil
+	cur, err := s.currentModel(ctx)
+	if err == nil && cur.Name == id.name && cur.Dims == id.dims {
+		return cur, nil
+	}
+	targetName, targetDims := s.model.Name, s.model.Dims
+	if err == nil {
+		targetName, targetDims = cur.Name, cur.Dims
+	}
+	return Model{}, errors.Newf("vector: collection %s was built with model %q (%d dimensions), which is not configured; "+
+		"pass it with vector.WithPrevious until a reindex with %q (%d dimensions) finishes",
+		collection, id.name, id.dims, targetName, targetDims)
 }
 
 // builtWith 返回 collection 的 metadata 中记录的模型。
@@ -227,15 +269,19 @@ func builtWith(info *qdrant.CollectionInfo) modelID {
 	return modelID{meta[metaModel].GetStringValue(), int(meta[metaDims].GetIntegerValue())}
 }
 
-// create 用 s.model 创建 collection。多个进程同时创建时只有一个成功，其余的沿用它。
+// create 用当前模型创建 collection。多个进程同时创建时只有一个成功，其余的沿用它。
 func (s *Store) create(ctx context.Context, collection string, sc *schema) error {
-	dense := &qdrant.VectorParams{Size: uint64(s.model.Dims), Distance: qdrant.Distance_Cosine}
+	m, err := s.currentModel(ctx)
+	if err != nil {
+		return err
+	}
+	dense := &qdrant.VectorParams{Size: uint64(m.Dims), Distance: qdrant.Distance_Cosine}
 	req := &qdrant.CreateCollection{
 		CollectionName: collection,
 		VectorsConfig:  qdrant.NewVectorsConfig(dense),
 		Metadata: map[string]*qdrant.Value{
-			metaModel: qdrant.NewValueString(s.model.Name),
-			metaDims:  qdrant.NewValueInt(int64(s.model.Dims)),
+			metaModel: qdrant.NewValueString(m.Name),
+			metaDims:  qdrant.NewValueInt(int64(m.Dims)),
 		},
 	}
 	if sc.tokenizer != nil {
@@ -249,7 +295,7 @@ func (s *Store) create(ctx context.Context, collection string, sc *schema) error
 		// 查询总是限定在一个租户中：只给每个租户建立 HNSW 图，不建全局的图
 		req.HnswConfig = &qdrant.HnswConfigDiff{M: qdrant.PtrOf(uint64(0)), PayloadM: qdrant.PtrOf(uint64(16))}
 	}
-	err := s.client.CreateCollection(ctx, req)
+	err = s.client.CreateCollection(ctx, req)
 	if status.Code(err) == codes.AlreadyExists {
 		return nil // 另一个进程同时创建成功，沿用它
 	}
