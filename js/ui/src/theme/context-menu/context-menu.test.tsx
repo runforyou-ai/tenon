@@ -283,6 +283,7 @@ describe("节点注册表与样式完整性", () => {
 
   it("base.css 定义了上下文菜单与语义主体高亮样式", () => {
     expect(baseCss).toContain(".tn-context-menu-dropdown")
+    expect(baseCss).toContain(".tn-context-menu-dropdown .mantine-Menu-itemIndicator")
     expect(baseCss).toContain(".tn-context-menu-option-content")
     expect(baseCss).toContain(".tn-context-menu-option-icon")
     expect(baseCss).toContain(".tn-context-menu-shortcut")
