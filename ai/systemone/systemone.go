@@ -7,15 +7,17 @@ package systemone
 
 import (
 	"bytes"
-	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
+	"github.com/openai/openai-go/option"
 
 	"github.com/runforyou-ai/tenon/ai"
 	"github.com/runforyou-ai/tenon/ai/openai"
@@ -76,10 +78,8 @@ type response struct {
 	Model   string            `json:"model"`
 	Answers map[string]answer `json:"answers"`
 	Usage   struct {
-		InputTokens       int `json:"input_tokens"`
-		TotalInputTokens  int `json:"total_input_tokens"`
-		OutputTokens      int `json:"output_tokens"`
-		TotalOutputTokens int `json:"total_output_tokens"`
+		InputTokens  int `json:"input_tokens"`
+		OutputTokens int `json:"output_tokens"`
 	} `json:"usage"`
 }
 
@@ -88,16 +88,25 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	if err := req.Validate(); err != nil {
 		return ai.Decision{}, err
 	}
-	body := object{{"model", c.Model()}, {"state", state(req)}, {"questions", questions(req.Questions)}}
+	stateVal, assetsVal, err := stateAndAssets(req)
+	if err != nil {
+		return ai.Decision{}, err
+	}
+	body := object{{"model", c.Model()}, {"state", stateVal}, {"questions", questions(req.Questions)}}
+	var reqOpts []option.RequestOption
+	if len(assetsVal) > 0 {
+		body = append(body, field{"assets", assetsVal})
+		reqOpts = append(reqOpts, option.WithHeader("TypeSafe-Danger-Zone-Images", "true"))
+	}
 	var resp response
-	if err := c.OpenAI().Post(ctx, "systemone", body, &resp); err != nil {
+	if err := c.OpenAI().Post(ctx, "systemone", body, &resp, reqOpts...); err != nil {
 		return ai.Decision{}, errors.Wrap(err, "ai/systemone: decide")
 	}
 	out := ai.Decision{
 		Answers:      map[string]ai.Answer{},
 		Model:        resp.Model,
-		InputTokens:  cmp.Or(resp.Usage.InputTokens, resp.Usage.TotalInputTokens),
-		OutputTokens: cmp.Or(resp.Usage.OutputTokens, resp.Usage.TotalOutputTokens),
+		InputTokens:  resp.Usage.InputTokens,
+		OutputTokens: resp.Usage.OutputTokens,
 	}
 	for _, q := range req.Questions {
 		a, ok := resp.Answers[q.Name]
@@ -113,35 +122,48 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	return out, nil
 }
 
-// state 在没有媒体时原样发送材料，否则发送数组：材料（不为空时）与全部媒体（图片用 image_url，音频/视频/PDF 等用 media base64）。
-func state(req ai.DecisionRequest) any {
+// stateAndAssets 按 TypeSafe System One 规范生成 state 与顶层 assets 映射，仅支持 image/png 与 image/jpeg。
+func stateAndAssets(req ai.DecisionRequest) (any, object, error) {
 	media := req.AllMedia()
 	if len(media) == 0 {
-		return req.Input
+		return req.Input, nil, nil
+	}
+	assets := make(object, 0, len(media))
+	keys := make([]string, len(media))
+	for i, m := range media {
+		var format string
+		switch strings.ToLower(strings.TrimSpace(m.MIME)) {
+		case "image/png":
+			format = "png"
+		case "image/jpeg":
+			format = "jpeg"
+		default:
+			return nil, nil, errors.Newf("ai/systemone: unsupported media MIME %q (System One supports only image/png and image/jpeg)", m.MIME)
+		}
+		sum := sha256.Sum256(m.Data)
+		key := fmt.Sprintf("tenon-img-%d-%x", i, sum[:4])
+		keys[i] = key
+		assets = append(assets, field{key, object{
+			{"type", "image"},
+			{"format", format},
+			{"data_base64", base64.StdEncoding.EncodeToString(m.Data)},
+		}})
+	}
+	hasInput := req.Input != nil && req.Input != ""
+	if !hasInput && len(media) == 1 && media[0].Name == "" {
+		return keys[0], assets, nil
 	}
 	var parts []any
-	if req.Input != nil && req.Input != "" {
+	if hasInput {
 		parts = append(parts, req.Input)
 	}
-	for _, m := range media {
+	for i, m := range media {
 		if m.Name != "" {
 			parts = append(parts, m.Name+":")
 		}
-		if strings.HasPrefix(m.MIME, "image/") {
-			parts = append(parts, object{{"type", "image_url"}, {"image_url", object{{"url", m.DataURL()}}}})
-			continue
-		}
-		mimeType := m.MIME
-		if mimeType == "" {
-			mimeType = "application/octet-stream"
-		}
-		parts = append(parts, object{
-			{"type", "media"},
-			{"mime_type", mimeType},
-			{"data", base64.StdEncoding.EncodeToString(m.Data)},
-		})
+		parts = append(parts, keys[i])
 	}
-	return parts
+	return parts, assets, nil
 }
 
 // questions 把问题转换为接口的请求参数，保持字段顺序。

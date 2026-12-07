@@ -105,15 +105,14 @@ func TestDecideErrors(t *testing.T) {
 	assert.ErrorContains(t, err, `answered as "choice", want "predicate"`)
 }
 
-func TestDecideMultimodalMediaOnly(t *testing.T) {
+func TestDecideImageOnlyAndRejectNonImage(t *testing.T) {
 	s := newServer(t, func(w http.ResponseWriter, r request) {
 		writeJSON(w, decisionJSON(t, `{"answers": [{"type": "predicate", "name": "ok", "probability": 0.9}]}`))
 	})
 	_, err := s.client("gpt-6-luna").Decide(t.Context(), ai.DecisionRequest{
 		Media: []ai.Media{
 			{Data: []byte("img"), MIME: "image/webp", Name: "shot"},
-			{Data: []byte("pdf"), MIME: "application/pdf", Name: "doc.pdf"},
-			{Data: []byte("aud"), MIME: "audio/mpeg"},
+			{Data: []byte("png"), MIME: "image/png"},
 		},
 		Questions: []ai.Question{ai.YesNo("ok", "是否清晰？")},
 	})
@@ -123,9 +122,15 @@ func TestDecideMultimodalMediaOnly(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`[{"role": "user", "content": [
 	  {"type": "input_text", "text": "shot:"},
 	  {"type": "input_image", "image_url": "data:image/webp;base64,aW1n"},
-	  {"type": "input_text", "text": "doc.pdf:"},
-	  {"type": "input_file", "filename": "doc.pdf", "file_data": "data:application/pdf;base64,cGRm"},
-	  {"type": "input_file", "file_data": "data:audio/mpeg;base64,YXVk"}
+	  {"type": "input_image", "image_url": "data:image/png;base64,cG5n"}
 	]}]`), &want))
 	assert.Equal(t, want, s.last().JSON["input"])
+
+	for _, mime := range []string{"application/pdf", "audio/mpeg", "video/mp4"} {
+		_, err = s.client("gpt-6-luna").Decide(t.Context(), ai.DecisionRequest{
+			Media:     []ai.Media{{Data: []byte("x"), MIME: mime}},
+			Questions: []ai.Question{ai.YesNo("ok", "?")},
+		})
+		assert.ErrorContains(t, err, "supports only image media")
+	}
 }

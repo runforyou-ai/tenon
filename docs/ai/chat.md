@@ -2,7 +2,7 @@
 
 用 `ai/chat` 构建 AI 对话（AI 助手）：回答在后台运行，以 Vercel AI SDK 的 UI 消息流推给前端，支持中途插话、断线续传和工具调用的审批。单次补全、生成图片、语音、向量、重排和决策在 `ai` 包中，与 `ai/chat` 相互独立。
 
-包：`ai`、`ai/chat`、`ai/openai`、`ai/openrouter`、`ai/dashscope`、`ai/systemone`、`ai/router`、`ai/aitest`、`ai/chat/chattest`。
+包：`ai`、`ai/chat`、`ai/openai`、`ai/gemini`、`ai/openrouter`、`ai/dashscope`、`ai/systemone`、`ai/router`、`ai/aitest`、`ai/chat/chattest`。
 
 agent、模型、工具、记忆直接使用 [trpc-agent-go](https://trpc-group.github.io/trpc-agent-go/) 的 API。线路约定见[客户端协议](../http/protocol.md#ai-chat)，React 前端用 [`useAssistantChat`](../frontend/features.md#ai-chat)。
 
@@ -472,7 +472,7 @@ team, page := res.Answers["team"].Choice, res.Answers["page"].Yes(0.8)
 - 概率在不同模型之间不可比，阈值用自己的样本为每个模型确定。拒答时 `Refused` 为 true。
 - 多模态决策通过 `Media` 传入图片、音频、视频或 PDF（保留 `Images` 兼容）；没有文本材料时允许仅传媒体。
 - 从业务数据中选一项用 `ai.DecideBy`，概率低于阈值或拒答时返回 false。
-- `decider` 用 `openai.New`（`/decisions`）、`systemone.New`（`/systemone`，百炼、TypeSafe、Gemini Decision 兼容）或 `openai.New(cfg).ChatDecider()`（经 `/chat/completions` 输出 JSON，适用于普通多模态对话模型）创建；`dashscope.New`、`openrouter.New` 也实现 `ai.Decider`。
+- `decider` 按厂商标准协议选择：`gemini.New`（`POST /v1beta/decisions`，支持图片、音频、视频、PDF 全模态）、`openai.New`（`POST /v1/decisions`，支持图片）、`systemone.New`（`POST /v1/systemone`，百炼、TypeSafe、OpenRouter 兼容，仅支持 PNG/JPEG 图片）或 `openai.New(cfg).ChatDecider()`（经 `/chat/completions` 输出 JSON，适用于普通多模态对话模型）；`dashscope.New`、`openrouter.New` 也实现 `ai.Decider`。
 
 <a id="routing"></a>
 ## 智能路由：`ai/router`
