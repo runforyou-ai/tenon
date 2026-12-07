@@ -1,6 +1,6 @@
 # 布局与导航
 
-后台的布局、侧栏菜单、页面的标题区、多标签和租户切换。`FrameLayout` 是顶栏加侧栏菜单，可以开启多标签，适合表格和表单多的后台；`WorkspaceShell` 是桌面左轨、平板抽屉与手机底部导航的自适应工作区外壳，适合以模块切换为主的控制台与工作台。官网和文档站见[官网与文档站](site.md)。
+后台的布局、侧栏菜单、页面的标题区和租户切换。`FrameLayout` 是顶栏加侧栏菜单，适合表格和表单多的后台；`WorkspaceShell` 是桌面左轨、平板抽屉与手机底部导航的自适应工作区外壳，适合以模块切换为主的控制台与工作台。官网和文档站见[官网与文档站](site.md)。
 
 包：`@tenon/ui`。
 
@@ -10,7 +10,7 @@
 <a id="frame-layout"></a>
 ## 用 `FrameLayout` 搭建后台的布局
 
-`tenon add frontend --layout frame` 生成的布局路由，加上了多标签和后台任务菜单：
+`tenon add frontend --layout frame` 生成的布局路由，加上了后台任务菜单：
 
 ```tsx title="src/routes/_app.tsx"
 import { useQuery } from "@tanstack/react-query"
@@ -25,7 +25,6 @@ function Layout() {
   return (
     <FrameLayout
       title="博客后台" // 顶栏左侧的名称，也是浏览器标题中的应用名
-      tabs // 开启多标签，也可以是 { max: 8 }、{ home: false }
       actions={<OperationsMenu />} // 每个页面都有的顶栏操作
       user={<UserMenu name={user.data?.name} logout={logout} />}
     />
@@ -74,7 +73,7 @@ export const Route = createFileRoute("/_app/orders")({
 <a id="menus"></a>
 ### 顶栏菜单：`UserMenu`、`NotificationsMenu`、`OperationsMenu`
 
-- `UserMenu`：头像（`avatar`，没有时是 `name` 的首字），`statusColor` 在头像右下角显示状态点；菜单中是 `name`、`email`、应用的菜单项 `items`、配色（`colorScheme={false}` 时不显示）、`user-menu` 插槽和退出登录。退出时调用 `logout`（应用的退出接口），再清除会话中的身份；有未保存的修改时先询问。
+- `UserMenu`：头像（`avatar`，没有时是 `name` 的首字），`statusColor` 在头像右下角显示状态点；菜单中是 `name`、`email`、应用的菜单项 `items`、配色（`colorScheme={false}` 时不显示）、`user-menu` 插槽和退出登录。退出时调用 `logout`（应用的退出接口），再清除会话中的身份。
 - `NotificationsMenu`：铃铛和未读数，见[通知](features.md#notifications)。`OperationsMenu`：导入、导出等后台任务的进度，见[后台操作](features.md#operations)。
 - `LanguageMenu`：列出 `languages`，选择后调用 `onChange`，换文案、记住选择由应用决定。`ColorSchemeToggle`：配色切换按钮，自己写布局时用。
 
@@ -115,56 +114,16 @@ export const Route = createFileRoute("/_app/orders")({
 - 没打开过的标签不渲染、不发请求；打开过的保留状态。`count` 为 0 时不显示，`alert` 让它是红色。
 - 页内标签的主操作按钮统一放在页面最右上角：在标签项上写 `actions`（与可选的 `description`），或在标签子组件内用 `<PageActions>` 投递，切换标签时自动同步右上角操作。
 
-<a id="tabs"></a>
-## 多标签
-
-`FrameLayout` 设置 `tabs` 开启多标签：布局之下的每个页面是一个标签，切换标签时页面保留状态（填了一半的表单、翻到的页）。用户可以在头像菜单中关掉多标签，窄屏时不显示标签栏。多标签用到 React 的 `<Activity>`，需要 React 19.2。
-
-```tsx
-export const Route = createFileRoute("/_app/articles/$id")({
-  staticData: { title: "文章" }, // 标签的默认标题；tab: false 时不进入标签
-  component: ArticlePage,
-})
-
-function ArticlePage() {
-  const { id } = Route.useParams() // 读到的总是自己标签的值
-  const article = useQuery(kit.queries.article.get(id)) // kit 来自 src/api.ts
-  useTabTitle(article.data && `文章：${article.data.title}`)
-  // ……
-}
-```
-
-- 标签的标识是页面路由加路径参数：`/users/1` 和 `/users/2` 是两个标签，查询参数随标签保存。
-- 隐藏的标签中 effect 暂停、不发请求。页面需要知道自己是否显示时（例如暂停轮询）用 `useTabActive()`。
-- 第一次使用时，菜单的第一个页面作为固定的标签放在最前面，`tabs={{ home: false }}` 时不放。超过 `max`（默认 10）时关闭最久没用的标签，固定的、有未保存修改的除外。
-- 标签按账号保存在[本地存储](app.md#storage)中，刷新浏览器后恢复。
-- 布局中调用 `useTabShortcuts()` 开启快捷键：Alt+W 关闭当前标签，Alt+← / Alt+→ 切换。
-
-<a id="tabs-unsaved"></a>
-### 标签中的未保存修改与 `confirmDiscard`
-
-页面在标签中时，[`useUnsavedChanges`](lists-forms.md#unsaved-changes) 在切换标签时不询问，只把标签标记为有未保存的修改：关闭、刷新这个标签时询问，刷新或关闭浏览器时由浏览器提示。`UserMenu` 退出登录、`switchTenant` 切换租户之前同样询问。
-
-自己写的退出按钮先调用 `confirmDiscard`。`app` 在组件中用 `useApp()` 取得，`logout` 是 `src/auth.ts` 中的退出函数：
-
-```tsx
-async function signOut() {
-  if (!(await confirmDiscard(app))) return // 用户选择留下
-  await logout()
-  app.session.signOut()
-}
-```
-
 <a id="document-title"></a>
 ## 浏览器标题
 
-布局把浏览器标题设为“页面 - 应用名”，例如“文章 - 博客后台”。应用名是布局的 `title`；页面是当前标签的标题（`useTabTitle` 设置的优先），或路由的 `staticData.title`。登录页的 `CenteredAuthLayout`、`SplitAuthLayout` 设为“登录 - 应用名”。
+布局把浏览器标题设为“页面 - 应用名”，例如“文章 - 博客后台”。应用名是布局的 `title`；页面是路由的 `staticData.title`。登录页的 `CenteredAuthLayout`、`SplitAuthLayout` 设为“登录 - 应用名”。
 
 应用名在运行时才知道时（例如可以修改的站点名称），把读到的值传给 `title`，`kit` 来自 `src/api.ts`：
 
 ```tsx
 const site = useQuery(kit.queries.site.get()) // 读到之前是 undefined
-return <FrameLayout title={site.data?.name} tabs />
+return <FrameLayout title={site.data?.name} />
 ```
 
 根路由 `head` 中的 `title` 是页面加载完成之前的标题，要保留。应用自己管理标题时（例如每个页面的 `head` 中写 SEO 标题），给布局设置 `documentTitle={false}`。运行时动态替换浏览器标签图标用 `useFavicon(url)`。
@@ -205,7 +164,7 @@ export const kit = createKit(api, { scope: session.scope })
 
 `kit` 必须带 `scope: session.scope`：查询的缓存按账号和租户区分，否则切换后可能显示上一个租户的数据。
 
-框架的布局中没有租户菜单。自己画时用 `useTenant()`：`current`、`tenant`、`tenants`、`switchTo(id)`；用户选择留下时 `switchTo` 返回 `false`。
+框架的布局中没有租户菜单。自己画时用 `useTenant()`：`current`、`tenant`、`tenants`、`switchTo(id)`。
 
 <a id="entering-tenants"></a>
 ### 用 `enterTenant` 进入路径中的租户
@@ -319,12 +278,12 @@ import { Pane, PaneBody, PaneHeader, PaneToolbar } from "@tenon/ui"
 <a id="custom-layouts"></a>
 ## 自己写布局
 
-布局读取导航模型，把插槽放到自己的位置上；页面只往插槽中放内容，多标签和权限过滤照常工作：
+布局读取导航模型，把插槽放到自己的位置上；页面只往插槽中放内容，权限过滤照常工作：
 
 ```tsx
 function TopLayout() {
   const { menu, active } = useNavigation()
-  useDocumentTitle(formatDocumentTitle(usePageTitle(true), "Acme")) // “页面 - Acme”
+  useDocumentTitle(formatDocumentTitle(usePageTitle(), "Acme")) // “页面 - Acme”
   return (
     <>
       <header>
@@ -333,9 +292,8 @@ function TopLayout() {
       </header>
       {useSlotFilled("aside") && <aside><Slot name="aside" /></aside>}
       <main>
-        <TabBar />
         <SessionBoundary>
-          <TabsOutlet max={10} />
+          <Outlet />
         </SessionBoundary>
       </main>
     </>
@@ -344,8 +302,8 @@ function TopLayout() {
 ```
 
 - `useNavigation()` 返回 `menu`（按权限过滤后的菜单树）、`active`（当前位置从第一级到最深一级的菜单项 id）和 `crumbs`（面包屑）。
-- `SessionBoundary` 只包住页面（`Outlet` 或 `TabsOutlet`），登录、退出、切换账号或租户时重新挂载其中的页面。包住布局或根路由的 HTML 文档时，每次打开已登录的页面，整个文档都会重建。
-- `TabsOutlet` 代替 `Outlet` 开启多标签；自己画标签栏时用 `useTabs()`。`useLayoutState()` 是侧栏收起、多标签开关这些按账号保存的状态，`useNarrow()` 判断窄屏。
+- `SessionBoundary` 只包住页面（`Outlet`），登录、退出、切换账号或租户时重新挂载其中的页面。包住布局或根路由的 HTML 文档时，每次打开已登录的页面，整个文档都会重建。
+- `useLayoutState()` 是侧栏收起等按账号保存的状态，`useNarrow()` 判断窄屏。
 - `useFullBleed()` 是当前页面是否要求铺满（`staticData.fullBleed`），`useNavCollapseRequested()` 是是否有页面用 `useCollapseNav` 要求临时收起导航，`MenuBadge` 显示菜单项的徽标。
 
 <a id="context-menu"></a>
@@ -353,7 +311,7 @@ function TopLayout() {
 
 `UIProvider` 内置全局单实例上下文菜单宿主，通过 `contextMenu` 选项切换模式：
 
-- 默认 `registered`：仅接管已用 `useContextMenu` 或 `DataTable` 的 `rowContextMenu` 声明的元素（包含多标签栏），其余区域保持浏览器原生右键菜单；
+- 默认 `registered`：仅接管已用 `useContextMenu` 或 `DataTable` 的 `rowContextMenu` 声明的元素，其余区域保持浏览器原生右键菜单；
 - `global`：关闭浏览器默认右键菜单，沿 DOM 冒泡合并业务动作与内置原语（输入框剪切/复制/粘贴/全选、文本选区复制、链接打开与复制、图片查看与下载）。
 
 ```tsx

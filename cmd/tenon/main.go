@@ -354,7 +354,7 @@ func addFrontendCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&base, "base", "", "前端挂载的路径，以 / 开头和结尾，默认 /<name>/")
-	cmd.Flags().StringVar(&layout, "layout", "rail", "布局：rail（双栏导航）；frame（顶栏加侧栏菜单、多标签）；site（官网和内容站）")
+	cmd.Flags().StringVar(&layout, "layout", "rail", "布局：rail（双栏导航）；frame（顶栏加侧栏菜单）；site（官网和内容站）")
 	cmd.Flags().StringVar(&login, "login", "", "登录页：centered（居中的卡片）；split（左右分栏）；none（没有登录）。默认按布局：frame、rail 是 centered，site 是 none")
 	cmd.Flags().StringVar(&preset, "preset", "", "样式预设：compact（紧凑）；comfortable（舒展）；spacious（宽松）。默认按布局：frame 是 compact，rail 是 comfortable，site 是 spacious")
 	cmd.Flags().StringVar(&render, "render", "", "渲染方式：csr（只在浏览器中渲染）；ssr（服务端渲染）。默认按布局：frame、rail 是 csr，site 是 ssr")

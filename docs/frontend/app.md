@@ -174,12 +174,11 @@ export const Route = createFileRoute("/_app/articles/")({
 
 | 字段 | 作用 |
 | --- | --- |
-| `title` | 菜单、面包屑和标签中的标题 |
+| `title` | 菜单与面包屑中的标题 |
 | `icon` | 图标的名字，见[侧栏菜单与图标](layout.md#menu) |
 | `order` | 同级菜单中的顺序，小的在前，默认 0；相同时按路径排序 |
 | `permission` | 进入页面需要的权限，见[权限](#permissions) |
 | `menu` | `false` 时不出现在菜单中 |
-| `tab` | `false` 时不进入[多标签](layout.md#tabs) |
 | `fullBleed` | `true` 时页面铺满布局的内容区，写在模块的路由上时模块下的页面都铺满，见[铺满的模块](layout.md#full-bleed) |
 | `mobileTitle` | 手机端底部导航栏显示的短标题，省略时回退为 `title` |
 | `mobileTab` | `false` 时在手机端收进“更多”页，不占用底部导航槽位 |

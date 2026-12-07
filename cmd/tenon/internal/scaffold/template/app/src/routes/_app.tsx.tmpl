@@ -26,8 +26,7 @@ function Layout() {
 [[- end]]
 [[- if eq .Layout "frame"]]
   // 每个页面都有的部分是 FrameLayout 的参数；某个页面才有的按钮，由页面用 <Fill name="actions"> 放进顶栏。
-  // tabs 开启多标签。
-  return <FrameLayout title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]} tabs[[if .HasLogin]] user={<UserMenu name={user.data?.name} logout={logout} />}[[end]] />
+  return <FrameLayout title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]}[[if .HasLogin]] user={<UserMenu name={user.data?.name} logout={logout} />}[[end]] />
 [[- else]]
   // WorkspaceShell：桌面左轨、平板抽屉与手机底部导航自适应壳层。
   return <WorkspaceShell title={[[if .MultiLanguage]]t("app.[[.Name]]")[[else]][[printf "%q" .Title]][[end]]}[[if .HasLogin]] account={{ name: user.data?.name, logout }}[[end]] />

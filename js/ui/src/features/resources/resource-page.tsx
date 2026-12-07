@@ -35,7 +35,6 @@ import {
 } from "@tanstack/react-router"
 import { describeError, type ErrorInfo } from "@tenon/client"
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { useTab, useTabTitle } from "../../app/tabs/tabs"
 import { type Column, DataTable } from "../../components/data-table/data-table"
 import type { ListRoute } from "../../components/data-table/list"
 import { confirm, notifyError, notifySuccess } from "../../components/feedback"
@@ -613,7 +612,7 @@ export interface ResourceFormPageProps {
 
 /**
  * 新建和修改的页面，放在列表路由的子路由中：new 是新建，$id/edit 是修改（$id 是行的标识）。
- * 保存或取消后回到列表；在多标签中时同时关闭这个标签。有未保存的修改时，离开前询问。
+ * 保存或取消后回到列表；有未保存的修改时，离开前询问。
  *
  *	export const Route = createFileRoute("/_app/articles/$id/edit")({ component: () => <ResourceFormPage model={articles} /> })
  */
@@ -621,23 +620,18 @@ export function ResourceFormPage({ model, inputs, children }: ResourceFormPagePr
   const { id } = useParams({ strict: false }) as { id?: string }
   const matches = useMatches()
   const navigate = useNavigate()
-  const tab = useTab()
   const queryClient = useQueryClient()
   const t = useText()
   const label = id ? t("tenon.resource.edit") : t("tenon.resource.create")
   const heading = t(id ? "tenon.resource.edit_title" : "tenon.resource.create_title", { name: model.title })
-  useTabTitle(heading)
 
-  // 列表是上一级路由。在标签中时先关闭这个标签：有未保存的修改时由标签询问，选择不放弃就留在这里；
-  // 先跳转的话，这个页面先被卸载、未保存的标记随之释放，关闭时就不再询问。不在标签中时，跳转由 useUnsavedChanges 询问。
+  // 列表是上一级路由，离开时有未保存修改由 useUnsavedChanges 询问。
   const list = matches[matches.length - 2]?.pathname ?? "/"
   const leave = async () => {
-    if (tab.key && !(await tab.close())) return
     await navigate({ to: list as never })
   }
 
-  // 修改：有详情接口时读取完整的一行。没有时在打开页面的那一刻从列表中取出这一行并留住：之后列表不在眼前、
-  // 它的数据被丢掉（例如切换标签），这个页面照样有这一行。
+  // 修改：有详情接口时读取完整的一行。没有时在打开页面的那一刻从列表中取出这一行并留住。
   const item = useResourceItem(model, id)
   const [fromList] = useState(() => {
     if (!id || model.has.get) return undefined
@@ -682,7 +676,7 @@ export interface ResourceFormContext {
   editKey?: string
   /** 修改的行：有详情接口时是读取到的完整一行；新建时为空。 */
   row?: ResourceRow
-  /** 保存成功之后调用：页面中回到列表并关闭标签，对话框中关闭。 */
+  /** 保存成功之后调用：页面中回到列表，对话框中关闭。 */
   onSaved(): void
   /** 取消：页面中回到列表，对话框中关闭；有未保存的修改时先询问。 */
   onCancel(): void
@@ -730,7 +724,7 @@ export function useResourceForm<T extends Record<string, any>>(
   })
   const { save } = useResourceMutations(model)
   const [error, setError] = useState<ErrorInfo>()
-  // 离开页面时询问是否放弃（在标签中时标记该标签有未保存的修改）。
+  // 离开页面时询问是否放弃未保存的修改。
   const unsaved = useUnsavedChanges(form.isDirty(), { confirm: discard })
   ctx.dirty.current = () => form.isDirty()
   useEffect(() => () => unsaved.release(), [unsaved])

@@ -33,13 +33,7 @@ const CORE_SELECTORS = [
   ".tn-brand",
 ]
 
-const HEAVY_CSS_IMPORTS = [
-  "@mantine/notifications",
-  "@mantine/nprogress",
-  "@mantine/spotlight",
-  "@mantine/dates",
-  "mantine-datatable",
-]
+const HEAVY_CSS_IMPORTS = ["@mantine/notifications", "@mantine/spotlight", "@mantine/dates", "mantine-datatable"]
 
 describe("base.css 与 @tenon/ui/core 样式完整性", () => {
   it("base.css 仅引入 Mantine 核心样式，不含重型可选依赖样式", () => {

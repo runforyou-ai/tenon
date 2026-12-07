@@ -749,7 +749,7 @@ go run ./cmd/blog user admin --email ming@example.com
 <a id="admin"></a>
 ## 后台
 
-后台是挂在 `/admin/` 的独立前端。用 `frame` 布局（顶栏、侧栏菜单和多标签）新建它，默认样式预设是紧凑的 `compact`，见[布局与导航](../frontend/layout.md)和[样式预设与主题](../frontend/app.md#presets)：
+后台是挂在 `/admin/` 的独立前端。用 `frame` 布局（顶栏和侧栏菜单）新建它，默认样式预设是紧凑的 `compact`，见[布局与导航](../frontend/layout.md)和[样式预设与主题](../frontend/app.md#presets)：
 
 ```bash
 go tool tenon add frontend admin --layout frame

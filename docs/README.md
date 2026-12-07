@@ -80,7 +80,7 @@ Tenon 是用 Go 构建后端服务的框架。业务逻辑写成[业务动作](c
 
 - [前端规范](frontend/conventions.md)：技术栈、目录、`@tenon/ui` 的分层、颜色
 - [搭建前端应用](frontend/app.md)：装配、主题、登录、权限、错误页
-- [布局与导航](frontend/layout.md)：侧栏菜单、多标签、租户
+- [布局与导航](frontend/layout.md)：侧栏菜单、页面标题、租户
 - [列表与表单](frontend/lists-forms.md)、[在 React 中调用接口](frontend/client-react.md)
 - [界面文字](frontend/i18n.md)：翻译文件、当前语言、组件的文字、检查写死的文字
 - [资源与设置页面](frontend/resources.md)：在 Go 中声明增删改查页面

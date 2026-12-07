@@ -169,7 +169,6 @@ func TestSearchDocs(t *testing.T) {
 		"服务端渲染":              "frontend/hosting.md",
 		"预渲染":                "frontend/hosting.md#prerendering",
 		"增删改查页面":             "frontend/resources.md",
-		"多标签":                "frontend/layout.md#tabs",
 		"主题 品牌色":             "frontend/conventions.md",
 		"Electron 自动更新":      "clients/electron.md#auto-update",
 		"原生客户端登录":            "clients/native.md",

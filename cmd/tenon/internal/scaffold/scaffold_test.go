@@ -205,7 +205,7 @@ func TestWriteFrontend(t *testing.T) {
 		}, []string{"src/routes/index.tsx", "src/api.ts", "src/i18n.ts", "../../locales/admin-console.zh-CN.yaml"}},
 		{"frame", scaffold.Frontend{Layout: "frame"}, false, map[string]string{
 			"src/theme.ts":        `preset: "compact", primary: "blue-gray", datetimeFormat: "MM/DD HH:mm"`,
-			"src/routes/_app.tsx": `<FrameLayout title={"后台"} tabs user=`,
+			"src/routes/_app.tsx": `<FrameLayout title={"后台"} user=`,
 		}, nil},
 		{"site", scaffold.Frontend{Layout: "site"}, true, map[string]string{
 			"src/theme.ts":          `createUiTheme({ preset: "spacious", primary: "blue-gray"`,

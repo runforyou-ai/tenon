@@ -66,7 +66,7 @@ export function useMenuBadge(routeId: string, value: Badge | undefined | null): 
 
 /**
  * 内置的插槽。布局放置 actions、aside、footer，页面往里面放随页面变化的内容；UserMenu 放置 user-menu，
- * 布局往里面放自己的开关，例如 FrameLayout 的“多标签”。自己写的布局可以用其他名字。
+ * 布局或业务模块可往里面放扩展区块。自己写的布局可以用其他名字。
  */
 export type SlotName =
   | "actions" // 顶栏中的操作
@@ -203,19 +203,17 @@ export function useRouteHideMobileNav(): boolean | undefined {
 
 // ———————————————————————————— 布局状态 ————————————————————————————
 
-/** 布局状态。collapsed、navCollapsedByModule、tabs 按账号保存。 */
+/** 布局状态。collapsed、navCollapsedByModule 按账号保存。 */
 export interface LayoutState {
   /** 侧栏收起为图标。 */
   collapsed: boolean
   /** WorkspaceShell 各模块独立的二级导航收起状态，键为模块菜单项 id。 */
   navCollapsedByModule?: Record<string, boolean>
-  /** 用户打开了多标签（布局开启了多标签时才有意义），默认打开。 */
-  tabs: boolean
   /** 窄屏时导航抽屉打开。只在当前页面有效，不保存。 */
   navOpen: boolean
 }
 
-const defaultLayout: LayoutState = { collapsed: false, tabs: true, navOpen: false }
+const defaultLayout: LayoutState = { collapsed: false, navOpen: false }
 
 const layoutOf = perOwner(() => createStore<{ key: string; state: LayoutState }>({ key: "", state: defaultLayout }))
 const sectionsOf = perOwner(() => createStore<Record<string, boolean>>({}))

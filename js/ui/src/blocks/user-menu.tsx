@@ -30,7 +30,6 @@ import { useNavigate } from "@tanstack/react-router"
 import { createContext, type ReactNode, useContext, useState } from "react"
 import { useApp } from "../app/app"
 import { Slot, useNarrow, useSlotFilled } from "../app/layout"
-import { confirmDiscard } from "../app/tabs-bridge"
 import { BottomSheet } from "../components/bottom-sheet"
 import { useText } from "../i18n/i18n"
 import { type FontScale, useFontScale } from "../theme/font-scale"
@@ -193,8 +192,6 @@ export function UserMenu({
 
   const signOut = async () => {
     close()
-    // 标签中有未保存的修改时先询问，用户选择留下时不退出。
-    if (!(await confirmDiscard(app))) return
     try {
       await logout?.()
     } finally {

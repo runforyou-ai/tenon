@@ -23,17 +23,12 @@
     "chroma-js": "^3.3.0"
   },
   "peerDependencies": {
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/modifiers": "^9.0.0",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
     "@mantine/core": "^9.8.1",
     "@mantine/dates": "^9.8.1",
     "@mantine/form": "^9.8.1",
     "@mantine/hooks": "^9.8.1",
     "@mantine/modals": "^9.8.1",
     "@mantine/notifications": "^9.8.1",
-    "@mantine/nprogress": "^9.8.1",
     "@mantine/spotlight": "^9.8.1",
     "@tabler/icons-react": "^3.50.0",
     "@tanstack/react-query": "^5.85.0",
@@ -58,18 +53,6 @@
     "shiki": "^4.6.1"
   },
   "peerDependenciesMeta": {
-    "@dnd-kit/core": {
-      "optional": true
-    },
-    "@dnd-kit/modifiers": {
-      "optional": true
-    },
-    "@dnd-kit/sortable": {
-      "optional": true
-    },
-    "@dnd-kit/utilities": {
-      "optional": true
-    },
     "@mantine/dates": {
       "optional": true
     },
@@ -80,9 +63,6 @@
       "optional": true
     },
     "@mantine/notifications": {
-      "optional": true
-    },
-    "@mantine/nprogress": {
       "optional": true
     },
     "@mantine/spotlight": {
