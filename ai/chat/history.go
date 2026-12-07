@@ -62,6 +62,20 @@ func ConversationFromContext(ctx context.Context) (Conversation, bool) {
 	return c, ok
 }
 
+// toolCallCtxKey 是用于在 context 中传递当前待审批执行 ToolCall 的私有键类型。
+type toolCallCtxKey struct{}
+
+// withToolCall 返回携带工具调用信息的子上下文。
+func withToolCall(ctx context.Context, call ToolCall) context.Context {
+	return context.WithValue(ctx, toolCallCtxKey{}, call)
+}
+
+// ToolCallFromContext 从 Runs.Approve 触发的工具执行或 ApprovalExecutor 上下文中取出当前工具调用（含 ID、Name、Arguments）。
+func ToolCallFromContext(ctx context.Context) (ToolCall, bool) {
+	call, ok := ctx.Value(toolCallCtxKey{}).(ToolCall)
+	return call, ok
+}
+
 // UseHistory 让 Runs 从应用的 store 读写对话历史，不使用 trpc-agent-go 的会话存储，NewRuns 的 sessions 传 nil。
 //
 // 每一轮请求模型之前，用 store.Load 组装上下文，放进一个只在这一轮使用的内存会话；运行中产生的完整消息

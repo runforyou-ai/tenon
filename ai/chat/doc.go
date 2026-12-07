@@ -4,7 +4,8 @@
 //
 //   - Runs 让一次运行脱离 HTTP 请求，在后台跑完，客户端断线后用 Last-Event-ID 接上；
 //   - Run.Steer 在运行中途插入用户消息，在当前这批工具调用结束后生效，消息完整送达；
-//   - RequireApproval 让指定的工具停下等待审批，Runs.Approve 和 Runs.Reject 在任意进程中继续；
+//   - RequireApproval 让指定的工具停下等待审批，Runs.Approve 和 Runs.Reject 在任意进程中继续，Runs.CancelPending 可批量清理过期或取消的待审批调用；
+//   - ApprovalExecutor 与 Middleware 提供统一的 ReAct 循环护栏、沙盒拦截、入参脱敏与步骤观测，并让审批执行复用同一套工具回调；
 //   - UIStream、Submit、UIMessages 实现 Vercel AI SDK 的 UI 消息流协议，前端直接使用 useChat。
 //
 // 对话默认保存在 trpc-agent-go 的会话存储中，由 NewSessions 创建，保存在应用的 PostgreSQL 中。
