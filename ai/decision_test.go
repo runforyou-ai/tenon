@@ -26,6 +26,11 @@ func TestDecisionRequestValidate(t *testing.T) {
 		assert.ErrorContains(t, req.Validate(), want)
 	}
 	assert.NoError(t, ai.DecisionRequest{Input: map[string]int{"a": 1}, Questions: []ai.Question{yes}}.Validate())
+	assert.NoError(t, ai.DecisionRequest{Media: []ai.Media{{Data: []byte("pdf"), MIME: "application/pdf"}}, Questions: []ai.Question{yes}}.Validate())
+
+	img := ai.Media{Data: []byte("a"), MIME: "image/png", Name: "img"}
+	aud := ai.Media{Data: []byte("b"), MIME: "audio/mpeg", Name: "aud"}
+	assert.Equal(t, []ai.Media{img, aud}, ai.DecisionRequest{Images: []ai.Media{img}, Media: []ai.Media{aud}}.AllMedia())
 }
 
 func TestAnswerHelpers(t *testing.T) {

@@ -138,3 +138,40 @@ func TestChatDeciderMissingConfidenceNotFabricated(t *testing.T) {
 	assert.Zero(t, ans.Confidence)
 	assert.Empty(t, ans.Probabilities)
 }
+
+func TestChatDeciderMultimodalMediaOnly(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, func(w http.ResponseWriter, _ request) {
+		writeJSON(w, map[string]any{
+			"model": "gpt-4o",
+			"choices": []map[string]any{{
+				"message": map[string]any{"content": `{"answers": {"urgent": {"probability": 0.95}}}`},
+			}},
+		})
+	})
+
+	res, err := s.client("gpt-4o").ChatDecider().Decide(t.Context(), ai.DecisionRequest{
+		Media: []ai.Media{
+			{Data: []byte("img"), MIME: "image/png", Name: "pic"},
+			{Data: []byte("wav"), MIME: "audio/wav"},
+			{Data: []byte("vid"), MIME: "video/mp4", Name: "clip.mp4"},
+			{Data: []byte("pdf"), MIME: "application/pdf", Name: "spec.pdf"},
+		},
+		Questions: []ai.Question{ai.YesNo("urgent", "是否紧急？")},
+	})
+	require.NoError(t, err)
+	assert.True(t, res.Answers["urgent"].Yes(0.9))
+
+	msgs := s.last().JSON["messages"].([]any)
+	user := msgs[1].(map[string]any)
+	parts := user["content"].([]any)
+	assert.Equal(t, []any{
+		map[string]any{"type": "text", "text": "pic:"},
+		map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64,aW1n"}},
+		map[string]any{"type": "input_audio", "input_audio": map[string]any{"data": "d2F2", "format": "wav"}},
+		map[string]any{"type": "text", "text": "clip.mp4:"},
+		map[string]any{"type": "file", "file": map[string]any{"filename": "clip.mp4", "file_data": "data:video/mp4;base64,dmlk"}},
+		map[string]any{"type": "text", "text": "spec.pdf:"},
+		map[string]any{"type": "file", "file": map[string]any{"filename": "spec.pdf", "file_data": "data:application/pdf;base64,cGRm"}},
+	}, parts)
+}

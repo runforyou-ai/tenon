@@ -454,7 +454,8 @@ ranked, err := dashscope.New(cfg.Rerank).Rerank(ctx, ai.Content{ai.MediaPart(pho
 
 ```go
 res, err := decider.Decide(ctx, ai.DecisionRequest{
-    Input: ticket, // 字符串按文本发送，结构体按 JSON 发送
+    Input: ticket, // 字符串按文本发送，结构体按 JSON 发送；仅传媒体时可省略
+    Media: attachments, // 图片、音频、视频、PDF 等媒体（兼容 Images）
     Questions: []ai.Question{
         ai.Choice("team", "应该由哪个团队处理？",
             ai.ChoiceOption{Value: "billing", Description: "支付、退款和账单"},
@@ -469,8 +470,9 @@ team, page := res.Answers["team"].Choice, res.Answers["page"].Yes(0.8)
 ```
 
 - 概率在不同模型之间不可比，阈值用自己的样本为每个模型确定。拒答时 `Refused` 为 true。
+- 多模态决策通过 `Media` 传入图片、音频、视频或 PDF（保留 `Images` 兼容）；没有文本材料时允许仅传媒体。
 - 从业务数据中选一项用 `ai.DecideBy`，概率低于阈值或拒答时返回 false。
-- `decider` 用 `openai.New`（`/decisions`）、`systemone.New`（`/systemone`，百炼、TypeSafe）或 `openai.New(cfg).ChatDecider()`（经 `/chat/completions` 输出 JSON，适用于普通文本模型）创建；`dashscope.New`、`openrouter.New` 也实现 `ai.Decider`。
+- `decider` 用 `openai.New`（`/decisions`）、`systemone.New`（`/systemone`，百炼、TypeSafe、Gemini Decision 兼容）或 `openai.New(cfg).ChatDecider()`（经 `/chat/completions` 输出 JSON，适用于普通多模态对话模型）创建；`dashscope.New`、`openrouter.New` 也实现 `ai.Decider`。
 
 <a id="routing"></a>
 ## 智能路由：`ai/router`

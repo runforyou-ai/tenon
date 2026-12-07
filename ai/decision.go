@@ -75,12 +75,26 @@ func Score(name, instructions string, levels ...Level) Question {
 type DecisionRequest struct {
 	Input     any        // 材料。字符串按文本发送，其他值按 JSON 发送，例如结构体或 map。
 	Images    []Media    // 一起判断的图片，可以用 Media.Name 命名。
+	Media     []Media    // 一起判断的图片、音频、视频、PDF 等媒体，可以用 Media.Name 命名。
 	Questions []Question // 要回答的问题。
+}
+
+// AllMedia 返回请求中的全部媒体，按 Images 在前、Media 在后的顺序合并。
+func (r DecisionRequest) AllMedia() []Media {
+	if len(r.Media) == 0 {
+		return r.Images
+	}
+	if len(r.Images) == 0 {
+		return r.Media
+	}
+	out := make([]Media, 0, len(r.Images)+len(r.Media))
+	out = append(out, r.Images...)
+	return append(out, r.Media...)
 }
 
 // Validate 检查问题的名称、选项和级别。
 func (r DecisionRequest) Validate() error {
-	if r.Input == nil || r.Input == "" {
+	if (r.Input == nil || r.Input == "") && len(r.Images) == 0 && len(r.Media) == 0 {
 		return errors.New("ai: decision input is required")
 	}
 	if len(r.Questions) == 0 {
