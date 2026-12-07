@@ -1,7 +1,7 @@
 import { ActionIcon, Group, Text, Tooltip, UnstyledButton, useComputedColorScheme } from "@mantine/core"
 import { IconCheck, IconCopy } from "@tabler/icons-react"
 import { type CSSProperties, type ReactNode, useEffect, useId, useState } from "react"
-import { useT } from "../../i18n/i18n"
+import { useText } from "../../i18n/i18n"
 import { copyToClipboard } from "../../theme/context-menu/primitives"
 
 /** 规范化常见语言别名到 Shiki 语言标识。 */
@@ -62,7 +62,7 @@ function loadMermaid() {
 
 /** CopyCodeButton 提供代码块与图表源码的一键复制反馈。 */
 function CopyCodeButton({ value }: { value: string }): ReactNode {
-  const t = useT()
+  const t = useText()
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -180,7 +180,7 @@ export function CodeBlock({
  * 流式输出期间暂显源码避免半截语法反复报错，渲染失败时自动降级展示源码并允许用户切换视图。
  */
 export function MermaidBlock({ code, streaming }: { code: string; streaming?: boolean }): ReactNode {
-  const t = useT()
+  const t = useText()
   const colorScheme = useComputedColorScheme("light")
   const uid = useId().replace(/:/g, "_")
   const [svg, setSvg] = useState<string | null>(null)
