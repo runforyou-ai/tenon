@@ -300,7 +300,7 @@ import { Pane, PaneBody, PaneHeader, PaneToolbar } from "@tenon/ui"
     resizable={{ storageKey: "inbox-list", defaultWidth: 320, min: 260, max: 420, side: "right" }}
   >
     <PaneHeader title="我的" subtitle="3 个待回复" showNavToggle />
-    <PaneToolbar>{/* 搜索与筛选控件自动应用 30px 高 / 13px 字号的 dense 密度 */}</PaneToolbar>
+    <PaneToolbar>{/* 搜索与筛选控件自动应用基准 32px 高 / 14px 字号的 dense 密度 */}</PaneToolbar>
     <PaneBody>{/* 列表内容独立滚动 */}</PaneBody>
   </Pane>
   <Pane>
@@ -312,7 +312,7 @@ import { Pane, PaneBody, PaneHeader, PaneToolbar } from "@tenon/ui"
 
 - `Pane` 不传 `width` 和 `resizable` 时自动占满剩余宽度；传入 `resizable` 时内建鼠标拖拽、方向键微调（Shift 加速）和双击 / Home 恢复默认，并通过 `app.storage` 按账号持久化栏宽。需要直接读取宽度状态时使用 `useResizableWidth`。
 - `PaneHeader` 的 `showNavToggle` 在 `true` 时于二级导航收起态显示展开按钮，传入 `"toggle"` 时始终显示展开/收起双向切换按钮，`back` 显示返回按钮；窄屏允许内容折行时传 `fixed={false}`。
-- `PaneToolbar` 自动开启 `data-tn-density="dense"`，内部的输入框、按钮与分段切换保持 30px 高度和 13px 字号。
+- `PaneToolbar` 自动开启 `data-tn-density="dense"`，内部的输入框、按钮与分段切换保持基准 32px 高度（随 `--tn-font-scale` 温和增长）和 14px 字号。
 - `PaneBody` 支持透传 `ref`、`resetScrollKey`（分类或筛选键变化时在绘制前自动复位到顶部）并向子树提供滚动容器上下文，搭配 [`InfiniteSentinel`](lists-forms.md#infinite-scroll) 时自动作为滚动根容器；传入 `loading` 时，在当前可见视口中央叠加轻磨砂加载覆层与转圈，适合配合 [`useSmoothTransition`](lists-forms.md#loading-transition) 处理全栏筛选刷新。
 - 右侧详情栏使用 `AsidePane` 与 `useAsidePaneState(storageKey)`：按账号持久化展开偏好，宽屏内联为可拖拽 `Pane`（中等宽屏自动临时收起二级导航），中屏退化为右侧 `Drawer`，窄屏全屏覆盖展示。
 

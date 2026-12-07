@@ -58,6 +58,8 @@ func Run(root string, cfg *project.Config, only []string) ([]Finding, error) {
 			found, err = CheckErrors(root, cfg, exempts)
 		case "colors":
 			found, err = CheckColors(root, cfg, exempts)
+		case "typography":
+			found, err = CheckTypography(root, cfg, exempts)
 		case "deps":
 			found, err = CheckDeps(root, cfg, exempts)
 		case "wiring":

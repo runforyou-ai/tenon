@@ -24,7 +24,7 @@ go tool tenon dev
 | `tenon init` | 生成新项目 |
 | `tenon dev` | 开发：运行应用和前端的开发服务器，改代码后重新编译 |
 | `tenon generate` | 接口变了以后重新生成客户端；`dev` 自动运行它 |
-| `tenon check` | 静态检查项目约定：前端文字与颜色、SQL 时钟、错误码翻译、前端依赖版本 |
+| `tenon check` | 静态检查项目约定：前端文字、颜色与字号、SQL 时钟、错误码翻译、前端依赖版本 |
 | `tenon build` | 构建可执行文件，前端打包在其中 |
 | `tenon deploy` | 通过 SSH 和 systemd 执行原生二进制零停机部署与远端运维 |
 | `tenon add frontend` | 再加一个前端，例如运营后台 |
@@ -92,6 +92,7 @@ bun run check   # 即 go tool tenon check
 | `clock` | `.sql` 和非测试 `.go` 字符串中的 `NOW()`、`CURRENT_TIMESTAMP` 等数据库时钟 | `// clock-ignore`、`-- clock-ignore` |
 | `errors` | 附加语言及已创建的服务端翻译文件中，`errorx.Define` 的错误码是否补齐译文（源语言内联提示无需重复写） | — |
 | `colors` | 前端 `src` 中写死的十六进制色值和 `rgb()`、`hsl()` 等颜色函数 | `// color-ignore`、`/* color-ignore */` |
+| `typography` | 前端 `src` 中写死的像素或数字字号（`font-size: 11px`、`fz={11}` 等），放行主题变量与弹性表达式 | `// typography-ignore`、`/* typography-ignore */` |
 | `deps` | 前端与客户端 `package.json` 的依赖版本是否满足框架包的 `peerDependencies` | — |
 | `wiring` | 框架装配检查：热重载选项、事务内 `.WithDB(tx)`、搜索队列主题、限流/锁清理、上传体上限与 SSR `requestMiddleware` | `// wiring-ignore` |
 | `migrations` | `migrations/` 中的 `.sql` 迁移文件名是否符合 `YYYY_MM_DD_HHMMSS_<snake_case>.sql`、时间戳为合法 UTC 日期时间且版本不重复 | — |

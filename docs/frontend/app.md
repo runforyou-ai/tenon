@@ -74,7 +74,7 @@ import "@tenon/ui/styles.css"
 import type { ReactNode } from "react"
 import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core"
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from "@tanstack/react-router"
-import { type RouterContext, UIProvider } from "@tenon/ui"
+import { FontScaleScript, type RouterContext, UIProvider } from "@tenon/ui"
 import { theme } from "../theme"
 
 export const Route = createRootRouteWithContext<RouterContext>()({ shellComponent: Document, component: Outlet })
@@ -82,16 +82,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({ shellComponen
 function Document({ children }: { children: ReactNode }) {
   const { ssr, context } = useRouter().options
   const nonce = ssr?.nonce
-  // 配色保存在这个前端自己的键中，同一个域名下的其他前端（例如管理员端）各记各的。
+  // 配色与字号保存在这个前端自己的键中，同一个域名下的其他前端（例如管理员端）各记各的。
   const colorScheme = context.app.storage.key("color-scheme")
+  const fontScale = context.app.storage.key("font-scale")
   return (
     <html lang="zh-CN" {...mantineHtmlProps}>
       <head>
         <ColorSchemeScript nonce={nonce} localStorageKey={colorScheme} />
+        <FontScaleScript nonce={nonce} localStorageKey={fontScale} />
         <HeadContent />
       </head>
       <body>
-        <UIProvider theme={theme} colorSchemeKey={colorScheme}>{children}</UIProvider>
+        <UIProvider theme={theme} colorSchemeKey={colorScheme} fontScaleKey={fontScale}>{children}</UIProvider>
         <Scripts />
       </body>
     </html>
@@ -99,8 +101,8 @@ function Document({ children }: { children: ReactNode }) {
 }
 ```
 
-- `ColorSchemeScript` 是内联脚本，必须带上 `createApp` 的 `router.ssr.nonce`（Go 为每个请求生成），否则被内容安全策略拦下。
-- `UIProvider` 安装主题、通知、确认对话框和图标。通知默认弹出在右上角，通过 `notificationsPosition` 指定其他位置（例如 `"bottom-right"`）。配色默认跟随系统，用户的选择保存在 `colorSchemeKey` 中；它和 `ColorSchemeScript` 的 `localStorageKey` 是同一个 `app.storage.key("color-scheme")`，同一个域名下的每个前端各记各的配色。组件测试中传 `env="test"`，关闭过渡动画和 portal。
+- `ColorSchemeScript` 与 `FontScaleScript` 是内联脚本，必须带上 `createApp` 的 `router.ssr.nonce`（Go 为每个请求生成），否则被内容安全策略拦下。
+- `UIProvider` 安装主题、字号缩放、通知、确认对话框和图标。通知默认弹出在右上角，通过 `notificationsPosition` 指定其他位置（例如 `"bottom-right"`）。配色（`colorSchemeKey`）与字号档位（`fontScaleKey`）分别使用 `app.storage.key("color-scheme")` 和 `app.storage.key("font-scale")`，同域名下各前端独立保存；启用 `fontScaleKey` 后 `UserMenu` 自动展示“标准 / 较大 / 大”三档纯排版缩放，页面可用 `useFontScale()` 读取当前档位与倍率（`1 / 1.08 / 1.16`）。组件测试中传 `env="test"`，关闭过渡动画和 portal。
 
 <a id="presets"></a>
 ## 样式预设与主题 `createUiTheme`
@@ -117,14 +119,14 @@ export const theme = createUiTheme({ preset: "compact", primary: "blue-gray" })
 
 | 预设 | 样子 | 适合 |
 | --- | --- | --- |
-| `compact` | 正文 14px，控件 32px 高，圆角 4px | 表格和表单多的后台、内部系统 |
-| `comfortable` | 正文 14px，控件 36px 高，圆角 8px | 页面不密集的控制台、用户中心 |
+| `compact` | 正文 15px，界面主字 14px，控件基准 34px 高，圆角 4px | 表格和表单多的后台、内部系统 |
+| `comfortable` | 正文 15px，界面主字 14px，控件基准 36px 高，圆角 8px | 控制台、多栏工作台、用户中心 |
 | `spacious` | 正文 16px，大标题随屏宽缩放，行距宽松 | 官网、文章、文档，见[官网与文档站](site.md) |
 
 - 一个前端只用一套预设；同一个项目的几个前端可以各用各的预设。
 - `tenon add frontend --preset` 选择预设，不写时 `frame` 布局是 `compact`，`rail` 是 `comfortable`，`site` 是 `spacious`。
-- `compact` 与 `comfortable` 共用三级字号标尺：`md`（14px，行高 1.55）用于阅读与输入正文，`sm`（13px，行高 1.45）用于界面主文字与表单控件，`xs`（12px，行高 1.4）用于次级信息与元数据。
-- 工具条和侧栏检查器等密集区域通过 `data-tn-density="dense"`（控件 30px 高）或 `data-tn-density="inspector"`（控件 28px 高）压低控件高度，同时保持 `sm`（13px）字号，与相邻文本值齐平。
+- `compact` 与 `comfortable` 空间密度与字号正交，共用三级字号标尺：`md`（15px，行高 1.55）用于阅读与输入正文，`sm`（14px，行高 1.45）用于界面主文字与表单控件，`xs`（12px，行高 1.4）用于次级信息与元数据（全站字号下限）。所有字号以 `rem` 乘以 `--tn-font-scale` 计算，只缩放文字与控件最小高度，不膨胀边距与栏宽。
+- 工具条和侧栏检查器等密集区域通过 `data-tn-density="dense"`（基准 32px 高）或 `data-tn-density="inspector"`（基准 30px 高）压低控件高度，同时保持 `sm`（14px）字号，与相邻文本值齐平。
 - 控件尺寸和内容内边距在主题的 `other.tenon` 中，用 `layoutMetrics(theme)` 读取。顶栏高度、侧栏宽度由布局决定。
 
 <a id="tokens"></a>

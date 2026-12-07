@@ -26,4 +26,26 @@ describe("UserMenu", () => {
     expect(html).toContain("tn-avatar")
     expect(html).toContain("--avatar-size:calc(2rem * var(--mantine-scale))")
   })
+
+  it("inline 模式下启用 fontScaleKey 时渲染字号三段切换", async () => {
+    const rootRoute = createRootRoute({
+      component: () => <UserMenu name="客服" email="agent@example.com" mode="inline" />,
+    })
+    const app = createApp({
+      id: "user-menu-font-scale-test",
+      routeTree: rootRoute,
+      router: { history: createMemoryHistory({ initialEntries: ["/"] }) },
+    })
+    await app.router.load()
+    const html = renderToStaticMarkup(
+      <UIProvider env="test" fontScaleKey="app:font-scale">
+        <AppRoot app={app} />
+      </UIProvider>,
+    )
+    app.dispose()
+
+    expect(html).toContain("字号")
+    expect(html).toContain("标准")
+    expect(html).toContain("较大")
+  })
 })

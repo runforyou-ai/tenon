@@ -188,6 +188,7 @@ apps/admin/src/
 - 状态的颜色：成功 `green`，进行中 `bright-blue`，等待处理 `yellow`，需要注意 `deep-orange`，失败 `red`，没有状态 `gray`。
 - 中性色用 `gray`、`dark` 色板、`c="dimmed"` 和 `--tn-*` 变量（`--tn-text`、`--tn-border` 等）。
 - 不写十六进制或 `rgb()` 的颜色：写死的值不随品牌色和暗色模式变化。半透明用 `color-mix(in srgb, var(--mantine-color-violet-7) 50%, transparent)`。
+- 字号从主题标尺（`size="xs"|"sm"|"md"`、`var(--mantine-font-size-*)`）中取，随 `--tn-font-scale` 缩放；不写死像素或数字字号（如 `fz={11}`、`font-size: 11px`），层级优先用颜色和字重区分。
 - 局部样式用 `classNames`、`styles` 或 CSS Modules，不覆盖 Mantine 的内部类名。
 
 <a id="generated-code"></a>

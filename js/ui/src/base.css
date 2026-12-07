@@ -39,6 +39,7 @@
 
 :root {
   color-scheme: light;
+  --tn-font-scale: 1;
   --tn-canvas: var(--mantine-color-gray-0);
   --tn-navbar: var(--mantine-color-gray-1);
   --tn-surface: var(--mantine-color-white);
@@ -70,6 +71,15 @@
   --tn-kb-height: 0px;
   --tn-mobile-bar-height: 56px;
   --tn-content-safe-bottom: var(--tn-safe-bottom);
+}
+
+/* 纯排版字号倍率档位：与 FontScaleScript 同步写入的 data-tn-font-scale 对应。 */
+:root[data-tn-font-scale="large"] {
+  --tn-font-scale: 1.08;
+}
+
+:root[data-tn-font-scale="xlarge"] {
+  --tn-font-scale: 1.16;
 }
 
 [data-mantine-color-scheme="dark"] {
@@ -176,7 +186,7 @@ fieldset:disabled .tn-active:active {
   border-radius: var(--mantine-radius-md);
   background: var(--mantine-primary-color-filled);
   color: var(--mantine-color-white);
-  font-size: 13px;
+  font-size: var(--mantine-font-size-sm);
   font-weight: 700;
 }
 
@@ -1017,7 +1027,7 @@ fieldset:disabled .tn-active:active {
 .tn-prose pre {
   border: 1px solid var(--tn-border);
   border-radius: var(--mantine-radius-md);
-  font-size: 13px;
+  font-size: var(--mantine-font-size-sm);
   line-height: 1.7;
 }
 
@@ -1513,7 +1523,7 @@ fieldset:disabled .tn-active:active {
 .tn-context-menu-shortcut {
   margin-left: 16px;
   font-family: var(--mantine-font-family-monospace);
-  font-size: 11px;
+  font-size: var(--mantine-font-size-xs);
   line-height: 1;
   color: var(--tn-muted);
   letter-spacing: 0.02em;

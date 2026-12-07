@@ -32,12 +32,23 @@ describe("主题组件默认配置", () => {
     }
   })
 
-  it("按预设注入控件基准高度并补齐表单组件默认尺寸", () => {
+  it("按预设注入控件基准高度并保持 compact 与 comfortable 字号正交一致", () => {
     const expectedHeight: Record<Preset, string> = {
-      compact: "32px",
-      comfortable: "36px",
-      spacious: "42px",
+      compact: "calc(34px + (var(--tn-font-scale, 1) - 1) * 16px)",
+      comfortable: "calc(36px + (var(--tn-font-scale, 1) - 1) * 16px)",
+      spacious: "calc(42px + (var(--tn-font-scale, 1) - 1) * 16px)",
     }
+
+    const compactTheme = createUiTheme({ preset: "compact" })
+    const comfortableTheme = createUiTheme({ preset: "comfortable" })
+    expect(compactTheme.fontSizes).toEqual(comfortableTheme.fontSizes)
+    expect(compactTheme.fontSizes).toEqual({
+      xs: "calc(0.75rem * var(--tn-font-scale, 1))",
+      sm: "calc(0.875rem * var(--tn-font-scale, 1))",
+      md: "calc(0.9375rem * var(--tn-font-scale, 1))",
+      lg: "calc(1.125rem * var(--tn-font-scale, 1))",
+      xl: "calc(1.25rem * var(--tn-font-scale, 1))",
+    })
 
     for (const preset of PRESETS) {
       const theme = createUiTheme({ preset })

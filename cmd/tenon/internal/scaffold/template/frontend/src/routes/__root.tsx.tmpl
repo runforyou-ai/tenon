@@ -1,7 +1,7 @@
 [[if eq .Layout "site"]]import "@fontsource-variable/inter/index.css"
 [[end]]import "@tenon/ui/styles.css"
 import { telemetryMeta } from "@tenon/start"
-import { type RouterContext, UIProvider } from "@tenon/ui"
+import { FontScaleScript, type RouterContext, UIProvider } from "@tenon/ui"
 import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core"
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -32,16 +32,18 @@ function Document({ children }: { children: ReactNode }) {
   // nonce 由 Go 为每个请求生成，内联脚本带上它才能通过内容安全策略。
   const { ssr, context } = useRouter().options
   const nonce = ssr?.nonce
-  // 配色保存在这个前端自己的键中，同一个域名下的其他前端（例如管理员端）各记各的。
+  // 配色与字号保存在这个前端自己的键中，同一个域名下的其他前端（例如管理员端）各记各的。
   const colorScheme = context.app.storage.key("color-scheme")
+  const fontScale = context.app.storage.key("font-scale")
   return (
     <html lang="[[.SourceLanguage]]" {...mantineHtmlProps}>
       <head>
         <ColorSchemeScript nonce={nonce} localStorageKey={colorScheme} />
+        <FontScaleScript nonce={nonce} localStorageKey={fontScale} />
         <HeadContent />
       </head>
       <body>
-        <UIProvider theme={theme} colorSchemeKey={colorScheme}>{children}</UIProvider>
+        <UIProvider theme={theme} colorSchemeKey={colorScheme} fontScaleKey={fontScale}>{children}</UIProvider>
         <Scripts />
       </body>
     </html>

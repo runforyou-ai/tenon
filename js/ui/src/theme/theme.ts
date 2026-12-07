@@ -72,11 +72,11 @@ export function palette(color: PrimaryColor | (string & {})): MantineColorsTuple
 }
 
 /**
- * 样式预设的名称，按密度区分：
- *   - compact：紧凑，控件矮、圆角小、行距紧，一屏能看到更多数据；
- *   - comfortable：舒展，Mantine 默认的控件尺寸和柔和的圆角；
- *   - spacious：宽松，大字号、宽行距，适合阅读。
- * 预设只管密度，与布局无关：布局自己的尺寸（顶栏高度、侧栏宽度）由布局决定。
+ * 样式预设的名称，按空间密度区分：
+ *   - compact：紧凑，控件更低、圆角和间距更紧，一屏能看到更多数据；
+ *   - comfortable：舒展，柔和圆角与常规控件高度，适合控制台与多栏工作台；
+ *   - spacious：宽松，大标题、宽行距，适合官网、文章和文档。
+ * 预设只管空间密度与节奏，compact 与 comfortable 共用清晰的字号标尺，与布局无关。
  */
 export type Preset = "compact" | "comfortable" | "spacious"
 
@@ -137,7 +137,17 @@ function metrics(m: LayoutMetrics): MantineThemeOverride {
   return { other: { tenon: m } }
 }
 
-function actionIconComponent(isCompact: boolean) {
+/** 生成响应 --tn-font-scale 与浏览器根字号的 rem 字号表达式。 */
+function scaledFontSize(px: number): string {
+  return `calc(${px / 16}rem * var(--tn-font-scale, 1))`
+}
+
+/** 生成随 --tn-font-scale 温和增长的控件高度表达式，仅补偿文字增高而不膨胀外围间距。 */
+function scaledControlHeight(px: number): string {
+  return `calc(${px}px + (var(--tn-font-scale, 1) - 1) * 16px)`
+}
+
+function actionIconComponent(trackControlHeight: boolean) {
   return ActionIcon.extend({
     defaultProps: { variant: "subtle" },
     vars: (theme, props) => {
@@ -155,8 +165,8 @@ function actionIconComponent(isCompact: boolean) {
         root["--ai-color"] = colors.color
         root["--ai-bd"] = colors.border
       }
-      if (isCompact && props.size === "input-sm") {
-        root["--ai-size"] = compactControl.height
+      if (trackControlHeight && props.size === "input-sm") {
+        root["--ai-size"] = "var(--tn-control-height, 36px)"
       }
       return { root }
     },
@@ -174,9 +184,9 @@ const lightTextColors: readonly PrimaryColor[] = [
 ]
 
 const controlHeights: Record<Preset, string> = {
-  compact: "32px",
-  comfortable: "36px",
-  spacious: "42px",
+  compact: scaledControlHeight(34),
+  comfortable: scaledControlHeight(36),
+  spacious: scaledControlHeight(42),
 }
 
 /** uiCssVariablesResolver 注入当前预设的控件基准高度，并在亮色模式下校准高亮度预设色的文本语义变量。 */
@@ -206,8 +216,40 @@ function base(m: LayoutMetrics): MantineThemeOverride {
     defaultGradient: { from: "brand.5", to: "brand.7", deg: 135 },
     headings: { fontFamily, fontWeight: "600" },
     components: {
-      Button: { defaultProps: { size } },
-      ActionIcon: actionIconComponent(false),
+      Button:
+        size === "sm"
+          ? Button.extend({
+              defaultProps: { size },
+              vars: (_, props) =>
+                props.size === undefined || props.size === "sm"
+                  ? {
+                      root: {
+                        "--button-height": "var(--tn-control-height, 36px)",
+                        "--button-padding-x":
+                          m.preset === "compact"
+                            ? "var(--tn-button-padding-x, 12px)"
+                            : "var(--tn-button-padding-x, 14px)",
+                        "--button-fz": "var(--mantine-font-size-sm)",
+                      },
+                    }
+                  : { root: {} },
+            })
+          : { defaultProps: { size } },
+      ActionIcon: actionIconComponent(size === "sm"),
+      Input:
+        size === "sm"
+          ? Input.extend({
+              vars: (_, props) =>
+                props.size === undefined || props.size === "sm"
+                  ? {
+                      wrapper: {
+                        "--input-height": "var(--tn-control-height, 36px)",
+                        "--input-fz": "var(--mantine-font-size-sm)",
+                      },
+                    }
+                  : { wrapper: {} },
+            })
+          : {},
       InputWrapper: { defaultProps: { inputWrapperOrder: ["label", "input", "description", "error"] } },
       TextInput: { defaultProps: { size } },
       PasswordInput: { defaultProps: { size } },
@@ -288,70 +330,48 @@ const compactDark: MantineColorsTuple = [
   "#0f1115",
 ]
 
-// compact 预设默认尺寸（sm）的按钮和输入框：32px 高、13px 字；在 dense/inspector 密度作用域中由 --tn-control-height 接管高度。
-const compactControl = { height: "var(--tn-control-height, 32px)", fz: "13px" }
-
-// 工作台与后台通用行高标尺：兼顾中文与西文混排的可读性（md 正文 14px × 1.55 ≈ 22px）。
+// 工作台与后台共用的字号与行高标尺：密度与可读性正交，以 14px 为界面主字、15px 为阅读正文、12px 为全站下限，
+// 全部随 --tn-font-scale 与浏览器根字号缩放。
+const uiFontSizes = {
+  xs: scaledFontSize(12),
+  sm: scaledFontSize(14),
+  md: scaledFontSize(15),
+  lg: scaledFontSize(18),
+  xl: scaledFontSize(20),
+}
 const uiLineHeights = { xs: "1.4", sm: "1.45", md: "1.55", lg: "1.6", xl: "1.65" }
+const uiHeadings = {
+  sizes: {
+    h1: { fontSize: scaledFontSize(26), lineHeight: "1.3" },
+    h2: { fontSize: scaledFontSize(20), lineHeight: "1.35" },
+    h3: { fontSize: scaledFontSize(17), lineHeight: "1.4" },
+    h4: { fontSize: scaledFontSize(15), lineHeight: "1.45" },
+  },
+}
 
-/** compact 预设：紧凑，信息密度高，适合表格和表单多的界面。正文 14px，控件 32px 高。 */
+/** compact 预设：紧凑空间密度，适合表格和表单多的后台。正文 15px、界面主字 14px、控件基准 34px 高。 */
 const compact: MantineThemeOverride = mergeThemeOverrides(
   base({ preset: "compact", contentPadding: "md", controlSize: "sm" }),
   createTheme({
     colors: { dark: compactDark },
     defaultRadius: "sm",
     radius: { xs: "2px", sm: "4px", md: "8px", lg: "12px", xl: "16px" },
-    fontSizes: { xs: "12px", sm: "13px", md: "14px", lg: "16px", xl: "18px" },
+    fontSizes: uiFontSizes,
     lineHeights: uiLineHeights,
     spacing: { xs: "8px", sm: "10px", md: "14px", lg: "18px", xl: "24px" },
-    headings: {
-      sizes: {
-        h1: { fontSize: "26px", lineHeight: "1.3" },
-        h2: { fontSize: "20px", lineHeight: "1.35" },
-        h3: { fontSize: "17px", lineHeight: "1.4" },
-        h4: { fontSize: "15px", lineHeight: "1.45" },
-      },
-    },
-    components: {
-      Button: Button.extend({
-        vars: (_, props) =>
-          props.size === undefined || props.size === "sm"
-            ? {
-                root: {
-                  "--button-height": compactControl.height,
-                  "--button-padding-x": "var(--tn-button-padding-x, 12px)",
-                  "--button-fz": compactControl.fz,
-                },
-              }
-            : { root: {} },
-      }),
-      ActionIcon: actionIconComponent(true),
-      Input: Input.extend({
-        vars: (_, props) =>
-          props.size === undefined || props.size === "sm"
-            ? { wrapper: { "--input-height": compactControl.height, "--input-fz": compactControl.fz } }
-            : { wrapper: {} },
-      }),
-    },
+    headings: uiHeadings,
   }),
 )
 
-/** comfortable 预设：舒展的留白、柔和的圆角，适合控制台与多栏工作台。正文 14px，控件 36px 高。 */
+/** comfortable 预设：舒展留白与柔和圆角，适合控制台与多栏工作台。正文 15px、界面主字 14px、控件基准 36px 高。 */
 const comfortable: MantineThemeOverride = mergeThemeOverrides(
   base({ preset: "comfortable", contentPadding: "lg", controlSize: "sm" }),
   createTheme({
     defaultRadius: "md",
     radius: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" },
-    fontSizes: { xs: "12px", sm: "13px", md: "14px", lg: "16px", xl: "18px" },
+    fontSizes: uiFontSizes,
     lineHeights: uiLineHeights,
-    headings: {
-      sizes: {
-        h1: { fontSize: "26px", lineHeight: "1.25" },
-        h2: { fontSize: "20px", lineHeight: "1.3" },
-        h3: { fontSize: "16px", lineHeight: "1.4" },
-        h4: { fontSize: "14px", lineHeight: "1.45" },
-      },
-    },
+    headings: uiHeadings,
   }),
 )
 
@@ -365,7 +385,13 @@ const spacious: MantineThemeOverride = mergeThemeOverrides(
     fontFamily: spaciousFontFamily,
     defaultRadius: "md",
     radius: { xs: "4px", sm: "6px", md: "10px", lg: "14px", xl: "20px" },
-    fontSizes: { xs: "13px", sm: "14px", md: "16px", lg: "18px", xl: "20px" },
+    fontSizes: {
+      xs: scaledFontSize(13),
+      sm: scaledFontSize(14),
+      md: scaledFontSize(16),
+      lg: scaledFontSize(18),
+      xl: scaledFontSize(20),
+    },
     lineHeights: { xs: "1.5", sm: "1.6", md: "1.7", lg: "1.7", xl: "1.65" },
     headings: {
       fontFamily: spaciousFontFamily,
@@ -373,8 +399,8 @@ const spacious: MantineThemeOverride = mergeThemeOverrides(
       sizes: {
         h1: { fontSize: "clamp(32px, 5vw, 52px)", lineHeight: "1.1" },
         h2: { fontSize: "clamp(24px, 3.2vw, 34px)", lineHeight: "1.2" },
-        h3: { fontSize: "20px", lineHeight: "1.35" },
-        h4: { fontSize: "17px", lineHeight: "1.4" },
+        h3: { fontSize: scaledFontSize(20), lineHeight: "1.35" },
+        h4: { fontSize: scaledFontSize(17), lineHeight: "1.4" },
       },
     },
   }),

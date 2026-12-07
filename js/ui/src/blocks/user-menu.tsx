@@ -17,7 +17,15 @@ import {
   useMantineColorScheme,
   VisuallyHidden,
 } from "@mantine/core"
-import { IconChevronRight, IconDeviceDesktop, IconLogout, IconMoon, IconPalette, IconSun } from "@tabler/icons-react"
+import {
+  IconChevronRight,
+  IconDeviceDesktop,
+  IconLogout,
+  IconMoon,
+  IconPalette,
+  IconSun,
+  IconTextSize,
+} from "@tabler/icons-react"
 import { useNavigate } from "@tanstack/react-router"
 import { createContext, type ReactNode, useContext, useState } from "react"
 import { useApp } from "../app/app"
@@ -25,6 +33,7 @@ import { Slot, useNarrow, useSlotFilled } from "../app/layout"
 import { confirmDiscard } from "../app/tabs-bridge"
 import { BottomSheet } from "../components/bottom-sheet"
 import { useText } from "../i18n/i18n"
+import { type FontScale, useFontScale } from "../theme/font-scale"
 
 /** 账号面板呈现形态：桌面弹出浮层、手机底部抽屉、手机端「我的」页内联卡片。 */
 export type UserMenuMode = "popover" | "sheet" | "inline"
@@ -134,6 +143,8 @@ export interface UserMenuProps {
   sections?: ReactNode
   /** 面板中的配色切换（亮色、暗色、跟随系统），默认显示；false 时不显示。 */
   colorScheme?: boolean
+  /** 面板中的排版字号切换（标准、较大、大），默认在 UIProvider 启用 fontScaleKey 时显示；false 时不显示。 */
+  fontScale?: boolean
   /** 桌面弹出方向，默认 bottom-end（顶栏右侧）；放在侧栏底部时用 right-end。 */
   position?: PopoverProps["position"]
   /** 头像右下角的状态点颜色（例如在线用 green、离开用 gray）；不设置时不显示。 */
@@ -159,6 +170,7 @@ export function UserMenu({
   items = [],
   sections,
   colorScheme = true,
+  fontScale = true,
   position = "bottom-end",
   statusColor,
   mode,
@@ -173,6 +185,8 @@ export function UserMenu({
   const isMobile = useNarrow(mobileQuery)
   const [opened, setOpened] = useState(false)
   const hasSlot = useSlotFilled("user-menu")
+  const { enabled: fontScaleEnabled } = useFontScale()
+  const showFontScale = fontScale && fontScaleEnabled
 
   const resolvedMode: UserMenuMode = mode ?? (mobileSheet && isMobile ? "sheet" : "popover")
   const close = () => setOpened(false)
@@ -273,10 +287,11 @@ export function UserMenu({
               <Slot name="user-menu" />
             </div>
           )}
-          {(items.length > 0 || colorScheme) && (
+          {(items.length > 0 || colorScheme || showFontScale) && (
             <div className="tn-account-card">
               {renderActionItems()}
               {colorScheme && <ColorSchemePicker />}
+              {showFontScale && <FontScalePicker />}
             </div>
           )}
           <div className="tn-account-card">
@@ -298,6 +313,7 @@ export function UserMenu({
       {resolvedMode === "popover" && profileHeader(32)}
       {items.length > 0 && <div className="tn-menu-section">{renderActionItems()}</div>}
       {colorScheme && <ColorSchemePicker />}
+      {showFontScale && <FontScalePicker />}
       {sections}
       <Slot name="user-menu" />
       <div className="tn-menu-section">
@@ -339,7 +355,7 @@ export function UserMenu({
   }
 
   return (
-    <Popover opened={opened} onChange={setOpened} width={232} position={position} shadow="md" radius="md" withinPortal>
+    <Popover opened={opened} onChange={setOpened} width={264} position={position} shadow="md" radius="md" withinPortal>
       <Popover.Target>{avatarTrigger}</Popover.Target>
       <Popover.Dropdown p={0} className="tn-account-popover">
         {panelBody}
@@ -379,6 +395,38 @@ function ColorSchemePicker(): ReactNode {
               <VisuallyHidden>{t(label)}</VisuallyHidden>
             </Center>
           ),
+        }))}
+      />
+    </Group>
+  )
+}
+
+// 三种排版字号档位：取值与显示文字的消息 ID。
+const fontScaleOptions = [
+  { value: "default", label: "tenon.user_menu.font_size_default" },
+  { value: "large", label: "tenon.user_menu.font_size_large" },
+  { value: "xlarge", label: "tenon.user_menu.font_size_xlarge" },
+] as const
+
+/** 排版字号：一行“字号”，右边是标准、较大、大的三段切换（SegmentedControl）。 */
+function FontScalePicker(): ReactNode {
+  const { fontScale, setFontScale } = useFontScale()
+  const t = useText()
+  return (
+    <Group className="tn-schemes" justify="space-between" gap="sm" wrap="nowrap">
+      <Group gap="xs" wrap="nowrap">
+        <IconTextSize size={18} stroke={1.5} />
+        <Text size="sm">{t("tenon.user_menu.font_size")}</Text>
+      </Group>
+      <SegmentedControl
+        size="xs"
+        radius="xl"
+        aria-label={t("tenon.user_menu.font_size")}
+        value={fontScale}
+        onChange={(v) => setFontScale(v as FontScale)}
+        data={fontScaleOptions.map(({ value, label }) => ({
+          value,
+          label: t(label),
         }))}
       />
     </Group>
