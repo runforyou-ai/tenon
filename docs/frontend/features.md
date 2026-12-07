@@ -183,3 +183,14 @@ const composer = useAssistantComposer(chat)
 
 - 认证与个人设置：`LoginForm`（支持两步认证、强制首次绑定、`remember`、`emailLabel`、`emailPlaceholder`、`leftIcons`、`submitSize`）、`TwoFactorSettings`、`ForgotPasswordForm`、`PasswordChangeForm`、`DevSignIn`、`AvatarField` 与 `TimeZoneSelect`。
 - 报表与布局件：`MetricStrip`、`StatDeltaBadge`、`PeriodPicker`（支持 `compact` 模式）与 `GranularityControl`；表单/详情组：`FormSection`、`EmptyState`、`RowActions`、`InspectorSkeleton`、`useUnsavedChanges`（`ignoreSearch`）与 `useStickToBottom`。
+
+<a id="markdown"></a>
+## Markdown 渲染：`MarkdownContent`
+
+`@tenon/ui/markdown` 是独立入口，面向 AI 流式回答与富文本消息，内置 CommonMark + GFM、单换行、`remend` 流式未闭合语法补全、顶级块级缓存、搜索词 AST 高亮、外链协议校验与站内图片保护，并按需懒加载 Shiki 语法高亮、KaTeX 数学公式与 Mermaid 图表。在需要渲染 Markdown 的前端安装可选依赖后直接引入：
+
+```tsx
+import { MarkdownContent } from "@tenon/ui/markdown"
+
+<MarkdownContent content={text} streaming={isStreaming} highlight={query} onLinkClick={handleLink} />
+```

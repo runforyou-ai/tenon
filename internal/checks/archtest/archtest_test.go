@@ -44,6 +44,7 @@ var rules = map[string]rule{
 	"doctor":    {layerFoundation, []string{"errorx", "logging"}},
 	"identity":  {layerFoundation, []string{"errorx"}},
 	"logging":   {layerFoundation, []string{"errorx"}},
+	"markdown":  {layerFoundation, nil},
 	"page":      {layerFoundation, []string{"errorx"}},
 	"period":    {layerFoundation, []string{"errorx"}},
 	"crypt":     {layerFoundation, []string{"errorx"}},

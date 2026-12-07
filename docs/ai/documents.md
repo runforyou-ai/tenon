@@ -2,7 +2,7 @@
 
 `document/convert` 把 PDF、Word、PowerPoint、Excel、CSV、HTML、纯文本和 JSON 转换为 Markdown，并记录每一页、每张幻灯片、每个工作表在 Markdown 中的字节区间；`document/split` 把 Markdown 切成长度有上限的分段，交给[向量检索](vector.md)建立索引。两步都在本地完成。
 
-包：`document/convert`、`document/convert/all`、`document/convert/csv`、`document/convert/docx`、`document/convert/html`、`document/convert/pdf`、`document/convert/pptx`、`document/convert/text`、`document/convert/xlsx`、`document/split`。
+包：`document/convert`、`document/convert/all`、`document/convert/csv`、`document/convert/docx`、`document/convert/html`、`document/convert/pdf`、`document/convert/pptx`、`document/convert/text`、`document/convert/xlsx`、`document/split`、`markdown`。
 
 <a id="example-usage"></a>
 ## 示例
@@ -171,3 +171,8 @@ func (a *Index) Job(ctx context.Context, job IndexJob) error {
 - PowerPoint 每张幻灯片一个 Section，含标题、文本框、表格、图表数据和演讲者备注；Excel 每个工作表一个 Section，是一个二级标题加一个表格，单元格是格式化后的值。隐藏的幻灯片和工作表默认跳过。
 - PDF 每页一个 Section，按字号识别标题和段落。只提取文字层：没有文字层的扫描件得到空的 Markdown，需要 OCR 时先用其他服务识别。
 - Word 的标题来自标题样式和大纲级别；HTML 的表格转为 GFM 表格，相对链接按 `Input.BaseURL` 解析；CSV 转为一个表格，第一行是表头；JSON 放进 `json` 代码围栏；纯文本和 Markdown 原样输出。这些格式没有 Section。
+
+<a id="markdown-utils"></a>
+## Markdown 解析、纯文本与安全 HTML
+
+`markdown` 包基于 CommonMark + GFM 语法树提供服务端工具：`markdown.Parse` 返回 `goldmark` AST 供业务侧自定义渠道渲染；`markdown.PlainText` 和 `markdown.Summary` 去除语法符号提取多行纯文本或单行摘要（适合消息列表预览、推送通知与全文索引）；`markdown.SafeHTML` 渲染禁用原始 HTML 且校验链接协议的安全 HTML；`markdown.IsSafeURL` 判断地址是否属于允许的协议。
