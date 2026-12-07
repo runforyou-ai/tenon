@@ -55,4 +55,14 @@ describe("DataTable", () => {
     expect(compactHtml).toContain('data-size="input-sm"')
     expect(compactHtml).toContain("--mantine-radius-sm")
   })
+
+  it("内部 ScrollArea 仅启用横向滚动，纵向滚动交由外层容器承接", () => {
+    const html = render(<DataTable records={rows} columns={columns} />)
+    const viewport = html.match(/<div [^>]*data-scrollarea-viewport="true"[^>]*>/)?.[0]
+    expect(viewport).toBeDefined()
+    expect(viewport).toContain('data-scrollbars="x"')
+    expect(viewport).toContain("overflow-y:hidden")
+    expect(html).toContain('data-orientation="horizontal"')
+    expect(html).not.toContain('data-orientation="vertical"')
+  })
 })
