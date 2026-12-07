@@ -1,29 +1,28 @@
 // Package opsmcp 为 Tenon 应用提供开箱即用的只读运维诊断 MCP 工具集。
 //
-// 所有工具均挂载在应用的 mcpx.Server 上，经由 mcpx.Handler 复用应用的认证、授权与访问日志，
-// 只暴露受护栏保护的只读观测能力（自检、只读 SQL、队列、定时任务、Redis、NATS），不暴露任何写操作。
+// 通过 Handler 挂载到应用的 /ops/mcp 路由，仅校验配置文件中的静态 Bearer 令牌，
+// 不依赖应用的用户账号与权限体系；数据库工具直连主库并在只读事务、超时与脱敏护栏下执行。
 //
-//	opsSrv := mcpx.New(mcpx.Options{Name: "app-ops", Instructions: "线上只读排障工具。"})
-//	opsmcp.Register(opsSrv, opsmcp.Options{
-//		Permissions: []string{"ops:read"},
-//		Doctor:      a.doctor,
-//		DB:          a.diagDB,
-//		QueueAdmin:  a.queueAdmin,
-//		Schedule:    a.scheduleStore,
-//		Redis:       a.rdb,
-//		NATS:        a.nc,
-//	})
-//	router.Handle("/ops/mcp", mcpx.Handler(opsSrv, mcpx.HandlerOptions{
-//		Validate: tokens.Validate,
-//		Accounts: api.Accounts,
-//	}))
+//	if cfg.OpsToken != "" {
+//		router.Handle("/ops/mcp", opsmcp.Handler(opsmcp.Options{
+//			Name:       "app-ops",
+//			Token:      cfg.OpsToken,
+//			Doctor:     a.doctor,
+//			DB:         a.db,
+//			QueueAdmin: a.queueAdmin,
+//			Schedule:   a.scheduleStore,
+//			Redis:      a.rdb,
+//			NATS:       a.nc,
+//		}))
+//	}
 package opsmcp
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
-	"slices"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,12 +53,20 @@ const (
 	defaultMaxCellLen = 500
 	// defaultInfraTimeout 是读取 Redis、NATS、JetStream 状态的默认超时。
 	defaultInfraTimeout = 3 * time.Second
+	// defaultServerName 是 Handler 未指定 Name 时的默认 MCP 服务名。
+	defaultServerName = "app-ops"
+	// defaultInstructions 是 Handler 未指定 Instructions 时的默认模型说明。
+	defaultInstructions = "线上只读排障工具集：可查看自检、数据库表结构与只读 SQL、队列、定时任务、Redis 与 NATS 状态。"
+	// opsSubjectType 是静态排障令牌在认证上下文与审计日志中的主体类型。
+	opsSubjectType = "ops"
+	// opsSubjectID 是静态排障令牌在认证上下文与审计日志中的主体标识。
+	opsSubjectID = "ops"
 	// redactedValue 是敏感字段或敏感键脱敏后的占位文本。
 	redactedValue = "[REDACTED]"
 )
 
 var (
-	// ErrQueryRejected 表示查询在执行前被护栏拒绝（例如空语句、多语句、非只读语句或未满足只读角色约束）。
+	// ErrQueryRejected 表示查询在执行前被护栏拒绝（例如空语句、多语句或非只读语句）。
 	ErrQueryRejected = errorx.Define(errorx.InvalidArgument, "ops.query_rejected")
 	// ErrQueryFailed 表示数据库或外部依赖执行只读查询时返回错误。
 	ErrQueryFailed = errorx.Define(errorx.InvalidArgument, "ops.query_failed")
@@ -108,44 +115,83 @@ var defaultSensitiveRedisKeys = []string{
 	"oauth",
 }
 
-// Options 是 Register 的配置项。各项依赖均为可选，传入哪些依赖就登记对应的只读工具。
+// Options 是 Handler 与 Register 的配置项。各项依赖均为可选，传入哪些依赖就登记对应的只读工具。
 type Options struct {
-	Permissions         []string              // 所有已登记运维工具要求的权限，留空时不额外要求工具级权限
-	Doctor              func() []doctor.Group // 可选：登记 ops_doctor
-	DB                  *bun.DB               // 可选：登记 ops_db_tables 与 ops_db_query（建议使用 pg_read_all_data 只读账号）
-	RequireReadOnlyRole bool                  // 为 true 时 ops_db_query 执行前强制校验当前 PostgreSQL 角色没有写权限
-	QueryTimeout        time.Duration         // ops_db_query 语句超时，默认 3s
-	LockTimeout         time.Duration         // ops_db_query 锁等待超时，默认 500ms
-	MaxRows             int                   // ops_db_query 默认返回行数上限，默认 50，最大 200
-	MaxCellLen          int                   // 单元格、载荷与键值截断长度（字符数），默认 500
-	RedactColumns       []string              // 额外需要脱敏的 SQL 列名关键词（不区分大小写子串匹配）
-	QueueDB             *bun.DB               // 可选：队列数据库（用于 ops_queue_status 与 ops_queue_failed）；留空且设置了 QueueAdmin 时自动复用 DB
-	QueueAdmin          *queue.Admin          // 可选：让 ops_queue_status 包含 JetStream 各 topic 状态
-	Schedule            schedule.Store        // 可选：登记 ops_schedule_status
-	Redis               redis.UniversalClient // 可选：登记 ops_redis_info、ops_redis_scan 与 ops_redis_get
-	RedactRedisKeys     []string              // 额外需要脱敏的 Redis 键名关键词（不区分大小写子串匹配）
-	NATS                *nats.Conn            // 可选：登记 ops_nats_status
-	Logger              *slog.Logger          // 记录运维工具调用审计日志；nil 表示 slog.Default()
+	Name            string                // 可选：Handler 创建 MCP 服务时的名称，默认 "app-ops"
+	Instructions    string                // 可选：Handler 给模型的工具说明，留空使用默认说明
+	Token           string                // Handler 校验 Authorization: Bearer 的静态令牌（调用 Handler 时必填）
+	ServerOptions   []mcpx.ServerOption   // 可选：传给 mcpx.New 的服务选项（例如 mcpx.WithTelemetry）
+	Doctor          func() []doctor.Group // 可选：登记 ops_doctor
+	DB              *bun.DB               // 可选：登记 ops_db_tables 与 ops_db_query（直连主库并在只读事务中执行）
+	QueryTimeout    time.Duration         // ops_db_query 语句超时，默认 3s
+	LockTimeout     time.Duration         // ops_db_query 锁等待超时，默认 500ms
+	MaxRows         int                   // ops_db_query 默认返回行数上限，默认 50，最大 200
+	MaxCellLen      int                   // 单元格、载荷与键值截断长度（字符数），默认 500
+	RedactColumns   []string              // 额外需要脱敏的 SQL 列名关键词（不区分大小写子串匹配）
+	QueueDB         *bun.DB               // 可选：队列数据库（用于 ops_queue_status 与 ops_queue_failed）；留空且设置了 QueueAdmin 时自动复用 DB
+	QueueAdmin      *queue.Admin          // 可选：让 ops_queue_status 包含 JetStream 各 topic 状态
+	Schedule        schedule.Store        // 可选：登记 ops_schedule_status
+	Redis           redis.UniversalClient // 可选：登记 ops_redis_info、ops_redis_scan 与 ops_redis_get
+	RedactRedisKeys []string              // 额外需要脱敏的 Redis 键名关键词（不区分大小写子串匹配）
+	NATS            *nats.Conn            // 可选：登记 ops_nats_status
+	Logger          *slog.Logger          // 记录运维工具调用审计日志；nil 表示 slog.Default()
 }
 
 // kit 保存规范化后的依赖与安全护栏参数。
 type kit struct {
-	perms               []string
-	logger              *slog.Logger
-	doctor              func() []doctor.Group
-	db                  *bun.DB
-	requireReadOnlyRole bool
-	queryTimeout        time.Duration
-	lockTimeout         time.Duration
-	maxRows             int
-	maxCellLen          int
-	redactColumns       []string
-	queueDB             *bun.DB
-	queueAdmin          *queue.Admin
-	schedule            schedule.Store
-	rdb                 redis.UniversalClient
-	redactRedisKeys     []string
-	nc                  *nats.Conn
+	logger          *slog.Logger
+	doctor          func() []doctor.Group
+	db              *bun.DB
+	queryTimeout    time.Duration
+	lockTimeout     time.Duration
+	maxRows         int
+	maxCellLen      int
+	redactColumns   []string
+	queueDB         *bun.DB
+	queueAdmin      *queue.Admin
+	schedule        schedule.Store
+	rdb             redis.UniversalClient
+	redactRedisKeys []string
+	nc              *nats.Conn
+}
+
+// Handler 返回挂载在 /ops/mcp 的只读运维排障 MCP HTTP 处理器。
+// 处理器仅校验 Authorization: Bearer <opts.Token>（常量时间比对），不依赖应用的账号与权限体系；
+// opts.Token 为空时 panic（应用层应在配置了 ops_token 时才挂载该路由）。
+func Handler(opts Options) http.Handler {
+	token := strings.TrimSpace(opts.Token)
+	if token == "" {
+		panic("opsmcp: token is required")
+	}
+	name := strings.TrimSpace(opts.Name)
+	if name == "" {
+		name = defaultServerName
+	}
+	instructions := strings.TrimSpace(opts.Instructions)
+	if instructions == "" {
+		instructions = defaultInstructions
+	}
+	srv := mcpx.New(mcpx.Options{
+		Name:         name,
+		Instructions: instructions,
+		Logger:       opts.Logger,
+	}, opts.ServerOptions...)
+	Register(srv, opts)
+	expected := []byte(token)
+	opsSub := identity.Subject{Type: opsSubjectType, ID: opsSubjectID, Method: "bearer"}
+	return mcpx.Handler(srv, mcpx.HandlerOptions{
+		Validate: func(_ context.Context, raw string) (identity.Subject, error) {
+			if subtle.ConstantTimeCompare([]byte(raw), expected) != 1 {
+				return identity.Subject{}, nil
+			}
+			return opsSub, nil
+		},
+		Accounts: identity.Accounts{
+			opsSubjectType: func(_ context.Context, sub identity.Subject) (identity.Subject, error) {
+				return sub, nil
+			},
+		},
+	})
 }
 
 // Register 按 opts 中提供的依赖向 srv 登记对应的只读运维诊断工具。srv 为 nil 时 panic。
@@ -200,22 +246,20 @@ func newKit(opts Options) *kit {
 		queueDB = opts.DB
 	}
 	return &kit{
-		perms:               slices.Clone(opts.Permissions),
-		logger:              logging.Or(opts.Logger).With(logging.AttrComponent, "opsmcp"),
-		doctor:              opts.Doctor,
-		db:                  opts.DB,
-		requireReadOnlyRole: opts.RequireReadOnlyRole,
-		queryTimeout:        queryTimeout,
-		lockTimeout:         lockTimeout,
-		maxRows:             maxRows,
-		maxCellLen:          maxCellLen,
-		redactColumns:       mergePatterns(defaultSensitiveColumns, opts.RedactColumns),
-		queueDB:             queueDB,
-		queueAdmin:          opts.QueueAdmin,
-		schedule:            opts.Schedule,
-		rdb:                 opts.Redis,
-		redactRedisKeys:     mergePatterns(defaultSensitiveRedisKeys, opts.RedactRedisKeys),
-		nc:                  opts.NATS,
+		logger:          logging.Or(opts.Logger).With(logging.AttrComponent, "opsmcp"),
+		doctor:          opts.Doctor,
+		db:              opts.DB,
+		queryTimeout:    queryTimeout,
+		lockTimeout:     lockTimeout,
+		maxRows:         maxRows,
+		maxCellLen:      maxCellLen,
+		redactColumns:   mergePatterns(defaultSensitiveColumns, opts.RedactColumns),
+		queueDB:         queueDB,
+		queueAdmin:      opts.QueueAdmin,
+		schedule:        opts.Schedule,
+		rdb:             opts.Redis,
+		redactRedisKeys: mergePatterns(defaultSensitiveRedisKeys, opts.RedactRedisKeys),
+		nc:              opts.NATS,
 	}
 }
 
@@ -225,7 +269,6 @@ func (k *kit) tool(name, title, desc string) mcpx.Tool {
 		Name:        name,
 		Title:       title,
 		Description: desc,
-		Permissions: k.perms,
 		ReadOnly:    true,
 	}
 }

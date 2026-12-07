@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"net/url"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -15,7 +16,6 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/runforyou-ai/tenon/database"
 	"github.com/runforyou-ai/tenon/database/dbtest"
 	"github.com/runforyou-ai/tenon/doctor"
 	"github.com/runforyou-ai/tenon/identity"
@@ -54,11 +54,12 @@ func randomSuffix(t *testing.T) string {
 	return hex.EncodeToString(b[:])
 }
 
-func TestPermissionsAndOptionalRegistration(t *testing.T) {
+func TestHandlerAuthAndOptionalRegistration(t *testing.T) {
 	t.Parallel()
-	srv := mcpx.New(mcpx.Options{Name: "ops-test"})
-	opsmcp.Register(srv, opsmcp.Options{
-		Permissions: []string{"ops:read"},
+	const token = "ops-secret-token-123"
+	h := opsmcp.Handler(opsmcp.Options{
+		Name:  "ops-test",
+		Token: token,
 		Doctor: func() []doctor.Group {
 			return []doctor.Group{{Name: "app", Checks: []doctor.Check{{Name: "ok", Run: func(context.Context) error { return nil }}}}}
 		},
@@ -67,19 +68,69 @@ func TestPermissionsAndOptionalRegistration(t *testing.T) {
 			"cleanup:old":   {LastTick: time.Date(2026, 11, 27, 2, 0, 0, 0, time.UTC), Running: true},
 		}},
 	})
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
 
-	// 无权限主体看不到任何运维工具。
-	noPerm := mcpxtest.Connect(t, srv, identity.Subject{Type: "user", ID: "u1"})
-	if len(noPerm.Tools()) != 0 {
-		t.Fatalf("expected 0 tools without ops:read, got %v", noPerm.Tools())
+	// 缺少或错误的 Bearer 令牌返回 401。
+	for _, authHeader := range []string{"", "Bearer wrong-token", "Basic dXNlcjpwYXNz"} {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, ts.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if authHeader != "" {
+			req.Header.Set("Authorization", authHeader)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("auth=%q: expected 401, got %d", authHeader, resp.StatusCode)
+		}
 	}
 
-	// 有 ops:read 权限的主体只看到已传入依赖对应的工具。
-	ops := mcpxtest.Connect(t, srv, identity.Subject{Type: "user", ID: "admin1", Permissions: []string{"ops:read"}})
-	gotTools := ops.Tools()
+	// 携带正确 Bearer 令牌通过 Streamable HTTP 客户端可列出并调用已登记工具。
+	client, err := mcpx.NewClient(mcpx.ClientConfig{
+		Endpoint:   ts.URL,
+		HTTPClient: ts.Client(),
+		SignRequest: func(_ context.Context, r *http.Request, _ []byte) error {
+			r.Header.Set("Authorization", "Bearer "+token)
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	tools, err := client.ListTools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotTools := make([]string, 0, len(tools))
+	for _, tl := range tools {
+		gotTools = append(gotTools, tl.Name)
+	}
+	slices.Sort(gotTools)
 	if !slices.Equal(gotTools, []string{"ops_doctor", "ops_schedule_status"}) {
 		t.Fatalf("unexpected tools: %v", gotTools)
 	}
+
+	// 通过 mcpxtest 直接调用验证结构化响应。
+	srv := mcpx.New(mcpx.Options{Name: "ops-test"})
+	opsmcp.Register(srv, opsmcp.Options{
+		Doctor: func() []doctor.Group {
+			return []doctor.Group{{Name: "app", Checks: []doctor.Check{{Name: "ok", Run: func(context.Context) error { return nil }}}}}
+		},
+		Schedule: fakeScheduleStore{states: map[string]schedule.TaskState{
+			"billing:daily": {LastTick: time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC), Running: false},
+			"cleanup:old":   {LastTick: time.Date(2026, 11, 27, 2, 0, 0, 0, time.UTC), Running: true},
+		}},
+	})
+	ops := mcpxtest.Connect(t, srv, identity.Subject{Type: "ops", ID: "ops"})
 
 	res, err := ops.Call("ops_doctor", map[string]any{})
 	if err != nil || res.IsError {
@@ -138,14 +189,13 @@ INSERT INTO demo_users VALUES
 
 	srv := mcpx.New(mcpx.Options{Name: "ops-db-test"})
 	opsmcp.Register(srv, opsmcp.Options{
-		Permissions:   []string{"ops:read"},
 		DB:            db,
 		QueryTimeout:  300 * time.Millisecond,
 		MaxRows:       2,
 		MaxCellLen:    20,
 		RedactColumns: []string{"email"},
 	})
-	c := mcpxtest.Connect(t, srv, identity.Subject{Type: "user", ID: "ops", Permissions: []string{"ops:read"}})
+	c := mcpxtest.Connect(t, srv, identity.Subject{Type: "ops", ID: "ops"})
 
 	// 1. ops_db_tables 查看表与列详情。
 	res, err := c.Call("ops_db_tables", map[string]any{"table": "demo_users"})
@@ -241,79 +291,6 @@ INSERT INTO demo_users VALUES
 	}
 	if count != 3 {
 		t.Fatalf("demo_users mutated, count=%d", count)
-	}
-}
-
-func TestDBDoctorAndStrictReadOnlyRole(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	db := dbtest.Open(t)
-
-	_, err := db.ExecContext(ctx, "CREATE TABLE items (id int PRIMARY KEY, name text)")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// 主库连接通常是 superuser/读写账号：Doctor 返回 Warning 并附带 pg_read_all_data 修复提示。
-	rep := doctor.Run(ctx, opsmcp.Doctor(db))
-	if rep.Count(doctor.Warning) != 1 {
-		t.Fatalf("expected 1 warning on writable role, got %+v", rep.Results)
-	}
-	if !strings.Contains(rep.Results[1].Fix, "pg_read_all_data") {
-		t.Fatalf("expected pg_read_all_data hint in fix, got %q", rep.Results[1].Fix)
-	}
-
-	// RequireReadOnlyRole 为 true 时，读写账号直接被 ops_db_query 拒绝。
-	strictSrv := mcpx.New(mcpx.Options{Name: "strict-ops"})
-	opsmcp.Register(strictSrv, opsmcp.Options{DB: db, RequireReadOnlyRole: true})
-	sc := mcpxtest.Connect(t, strictSrv, identity.Subject{Type: "user", ID: "ops"})
-	res, err := sc.Call("ops_db_query", map[string]any{"sql": "SELECT 1"})
-	if err != nil || !res.IsError || !strings.Contains(res.Text, "ops.query_rejected") {
-		t.Fatalf("expected ops.query_rejected on writable role, err=%v text=%s", err, res.Text)
-	}
-
-	// 创建真实的 pg_read_all_data 只读角色，校验 Doctor 通过且严格模式允许查询。
-	roleName := "tenon_ro_" + randomSuffix(t)
-	rolePass := "ro_" + randomSuffix(t)
-	if _, err := db.ExecContext(ctx, "CREATE ROLE "+roleName+" LOGIN PASSWORD '"+rolePass+"'"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), "DROP ROLE IF EXISTS "+roleName)
-	})
-	if _, err := db.ExecContext(ctx, "GRANT pg_read_all_data TO "+roleName); err != nil {
-		t.Fatal(err)
-	}
-
-	var dbName string
-	if err := db.NewRaw("SELECT current_database()").Scan(ctx, &dbName); err != nil {
-		t.Fatal(err)
-	}
-	baseDSN := os.Getenv("POSTGRES_TEST_URL")
-	u, err := url.Parse(baseDSN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u.User = url.UserPassword(roleName, rolePass)
-	u.Path = "/" + dbName
-
-	roDB, err := database.Open(ctx, database.Config{DSN: u.String(), MaxConns: 2}, database.ReadOnly())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = roDB.Close() })
-
-	roRep := doctor.Run(ctx, opsmcp.Doctor(roDB))
-	if roRep.Count(doctor.Warning) != 0 || roRep.Count(doctor.Failed) != 0 {
-		t.Fatalf("expected all passed on pg_read_all_data role, got %+v", roRep.Results)
-	}
-
-	roSrv := mcpx.New(mcpx.Options{Name: "strict-ro-ops"})
-	opsmcp.Register(roSrv, opsmcp.Options{DB: roDB, RequireReadOnlyRole: true})
-	rc := mcpxtest.Connect(t, roSrv, identity.Subject{Type: "user", ID: "ops"})
-	res, err = rc.Call("ops_db_query", map[string]any{"sql": "SELECT count(*) FROM items"})
-	if err != nil || res.IsError {
-		t.Fatalf("expected query to succeed on read-only role, err=%v text=%s", err, res.Text)
 	}
 }
 

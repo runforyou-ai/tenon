@@ -14,25 +14,6 @@ import (
 	"github.com/runforyou-ai/tenon/database/dbtest"
 )
 
-func TestDBRoleAuditReadOnly(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name  string
-		audit dbRoleAudit
-		want  bool
-	}{
-		{name: "superuser", audit: dbRoleAudit{Superuser: true, DefaultReadOnly: true, HasTableWritePriv: false}, want: false},
-		{name: "default read only overrides table priv", audit: dbRoleAudit{DefaultReadOnly: true, HasTableWritePriv: true}, want: true},
-		{name: "no write priv", audit: dbRoleAudit{DefaultReadOnly: false, HasTableWritePriv: false}, want: true},
-		{name: "writable role", audit: dbRoleAudit{DefaultReadOnly: false, HasTableWritePriv: true}, want: false},
-	}
-	for _, tc := range cases {
-		if got := tc.audit.ReadOnly(); got != tc.want {
-			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 func TestHandleDBQueryAuditsRejectionsAndErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

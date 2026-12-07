@@ -10,18 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/uptrace/bun"
-
-	"github.com/runforyou-ai/tenon/doctor"
 	"github.com/runforyou-ai/tenon/errorx"
 	"github.com/runforyou-ai/tenon/mcpx"
-)
-
-const (
-	// docOpsMCP 是 opsmcp 文档的锚点路径，用于 doctor 提示链接。
-	docOpsMCP = "docs/ai/mcp.md#ops-mcp"
-	// readOnlyRoleFixSQL 是创建 PostgreSQL 通用只读角色的两行标准 SQL。
-	readOnlyRoleFixSQL = "CREATE ROLE app_ro LOGIN PASSWORD '<password>';\nGRANT pg_read_all_data TO app_ro;"
 )
 
 // allowedSQLStarts 是 ops_db_query 放行的只读语句首关键字。
@@ -32,88 +22,6 @@ var allowedSQLStarts = map[string]bool{
 	"EXPLAIN": true,
 	"VALUES":  true,
 	"TABLE":   true,
-}
-
-// dbRoleAudit 是检查 PostgreSQL 当前连接角色权限的结果。
-type dbRoleAudit struct {
-	CurrentUser       string
-	Superuser         bool
-	DefaultReadOnly   bool
-	HasTableWritePriv bool
-}
-
-// ReadOnly 报告该连接角色是否满足数据库内核级只读：非超级用户，且（会话默认只读或对用户表无写权限）。
-func (a dbRoleAudit) ReadOnly() bool {
-	if a.Superuser {
-		return false
-	}
-	return a.DefaultReadOnly || !a.HasTableWritePriv
-}
-
-// Doctor 返回检查诊断数据库连接的一组自检，组名为 ops_db：
-//
-//   - connection：连接可用；
-//   - read_only：检查当前 PostgreSQL 角色是否仅有只读权限；若使用了超级用户或具备写权限的账号，
-//     返回警告并给出两行创建 pg_read_all_data 只读角色的 SQL，不阻塞服务启动。
-func Doctor(db *bun.DB) doctor.Group {
-	return doctor.Group{Name: "ops_db", Checks: []doctor.Check{
-		{Name: "connection", Run: func(ctx context.Context) error { return db.PingContext(ctx) }},
-		{Name: "read_only", Run: func(ctx context.Context) error {
-			audit, err := inspectDBRole(ctx, db)
-			if err != nil {
-				return err
-			}
-			if audit.ReadOnly() {
-				return nil
-			}
-			reason := fmt.Sprintf("ops_db role %q has write privileges on user tables", audit.CurrentUser)
-			if audit.Superuser {
-				reason = fmt.Sprintf("ops_db role %q is a PostgreSQL superuser", audit.CurrentUser)
-			}
-			return doctor.Warn(
-				reason+"; create a dedicated read-only role for ops_db_query",
-				readOnlyRoleFixSQL,
-			).See(docOpsMCP)
-		}},
-	}}
-}
-
-// inspectDBRole 查询当前数据库连接的 PostgreSQL 角色属性及对用户表的写权限。
-func inspectDBRole(ctx context.Context, db *bun.DB) (dbRoleAudit, error) {
-	var row struct {
-		CurrentUser       string `bun:"current_user"`
-		Superuser         bool   `bun:"rolsuper"`
-		DefaultReadOnly   string `bun:"default_ro"`
-		HasTableWritePriv bool   `bun:"has_write"`
-	}
-	err := db.NewRaw(`
-SELECT
-    current_user,
-    r.rolsuper,
-    current_setting('default_transaction_read_only') AS default_ro,
-    EXISTS (
-        SELECT 1
-        FROM information_schema.tables t
-        WHERE t.table_schema NOT IN ('pg_catalog', 'information_schema')
-          AND t.table_type = 'BASE TABLE'
-          AND (
-              has_table_privilege(current_user, format('%I.%I', t.table_schema, t.table_name), 'INSERT')
-              OR has_table_privilege(current_user, format('%I.%I', t.table_schema, t.table_name), 'UPDATE')
-              OR has_table_privilege(current_user, format('%I.%I', t.table_schema, t.table_name), 'DELETE')
-              OR has_table_privilege(current_user, format('%I.%I', t.table_schema, t.table_name), 'TRUNCATE')
-          )
-    ) AS has_write
-FROM pg_roles r
-WHERE r.rolname = current_user`).Scan(ctx, &row)
-	if err != nil {
-		return dbRoleAudit{}, err
-	}
-	return dbRoleAudit{
-		CurrentUser:       row.CurrentUser,
-		Superuser:         row.Superuser,
-		DefaultReadOnly:   row.DefaultReadOnly == "on",
-		HasTableWritePriv: row.HasTableWritePriv,
-	}, nil
 }
 
 // dbTablesArgs 是 ops_db_tables 的参数。
@@ -311,18 +219,6 @@ func (k *kit) handleDBQuery(ctx context.Context, in dbQueryArgs) (dbQueryResult,
 	}
 	if limit > hardMaxRows {
 		limit = hardMaxRows
-	}
-	if k.requireReadOnlyRole {
-		audit, err := inspectDBRole(ctx, k.db)
-		if err != nil {
-			status = "error"
-			return dbQueryResult{}, queryErr(err)
-		}
-		if !audit.ReadOnly() {
-			status = "rejected"
-			return dbQueryResult{}, ErrQueryRejected.New(errorx.Public("reason",
-				fmt.Sprintf("database role %q has write privileges; configure a read-only role (pg_read_all_data)", audit.CurrentUser)))
-		}
 	}
 
 	qctx, cancel := context.WithTimeout(ctx, k.queryTimeout+time.Second)

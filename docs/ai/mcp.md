@@ -219,40 +219,31 @@ func TestPublishTool(t *testing.T) {
 <a id="ops-mcp"></a>
 ## 只读运维诊断工具集：`mcpx/opsmcp`
 
-`opsmcp.Register` 把框架内置的只读排障能力登记到 `*mcpx.Server` 上，让 AI 客户端经由应用的 Bearer 令牌和权限体系安全排查线上状态，无需给助手分发 SSH 私钥、生产配置文件或数据库写权限。传入哪些依赖，就登记对应的工具：
+`opsmcp.Handler` 把框架内置的只读排障能力直接包装为无状态 Streamable HTTP 处理器，挂载到 `/ops/mcp`，通过配置文件中的静态 `ops_token`（`Authorization: Bearer <ops_token>`）鉴权，不依赖应用的用户账号与权限体系，也不需要单独创建数据库只读角色。传入哪些依赖，就登记对应的只读工具：
 
 ```go
-opsSrv := mcpx.New(mcpx.Options{Name: "app-ops", Instructions: "线上只读排障工具。"})
-opsmcp.Register(opsSrv, opsmcp.Options{
-    Permissions: []string{"ops:read"},
-    Doctor:      a.doctor,
-    DB:          a.diagDB,        // 建议使用 pg_read_all_data 只读角色打开，也可直接传 a.db
-    QueueAdmin:  a.queueAdmin,    // 同时启用 ops_queue_status 与 ops_queue_failed
-    Schedule:    a.scheduleStore,
-    Redis:       a.rdb,
-    NATS:        a.nc,
-})
-router.Handle("/ops/mcp", mcpx.Handler(opsSrv, mcpx.HandlerOptions{
-    Validate: tokens.Validate,
-    Accounts: API.Accounts,
-}))
+if cfg.OpsToken != "" {
+    router.Handle("/ops/mcp", opsmcp.Handler(opsmcp.Options{
+        Name:       "app-ops",
+        Token:      cfg.OpsToken,
+        Doctor:     a.doctor,
+        DB:         a.db,        // 直连主库，在只读事务与超时护栏下执行
+        QueueAdmin: a.queueAdmin,
+        Schedule:   a.scheduleStore,
+        Redis:      a.rdb,
+        NATS:       a.nc,
+    }))
+}
 ```
 
 | 传入字段 | 登记的只读工具 | 内置护栏 |
 | --- | --- | --- |
 | `Doctor` | `ops_doctor` | 复用应用装配的 `doctor.Group` |
-| `DB` | `ops_db_tables`、`ops_db_query` | 强制单条只读 SQL、`BEGIN READ ONLY` + `statement_timeout`（3s）+ `lock_timeout`（500ms）+ 结束回滚、行数与列长截断、常见敏感列脱敏 |
+| `DB` | `ops_db_tables`、`ops_db_query` | 强制单条只读 SQL、`BEGIN READ ONLY` + `statement_timeout`（3s）+ `lock_timeout`（500ms）+ 结束回滚、行数与列长截断、常见敏感列与值前缀脱敏 |
 | `QueueDB` / `QueueAdmin` | `ops_queue_status`、`ops_queue_failed` | 只读 `queue_outbox`、`queue_failed_jobs` 与 JetStream 状态 |
 | `Schedule` | `ops_schedule_status` | 只读 `schedule.Store.States` |
 | `Redis` | `ops_redis_info`、`ops_redis_scan`、`ops_redis_get` | 仅限次 `SCAN`，自动脱敏敏感键名 |
 | `NATS` | `ops_nats_status` | 只读 NATS 连接与 JetStream stream/consumer 概览 |
 
-- **只读数据库角色**：在 PostgreSQL 中用两行 SQL 创建通用只读角色（后续新迁移的表自动可读）：
-
-```sql
-CREATE ROLE app_ro LOGIN PASSWORD '<password>';
-GRANT pg_read_all_data TO app_ro;
-```
-
-- 把 `opsmcp.Doctor(a.diagDB)` 加进应用的 `doctor` 自检：若误配了超级用户或可写账号，自检返回提示并打印上述两行 SQL；设置 `RequireReadOnlyRole: true` 时，`ops_db_query` 直接拒绝可写账号执行。
+- `ops_token` 留空时不挂载 `/ops/mcp`；生产环境用高熵随机串（如 `openssl rand -hex 32`）写入实例配置。
 - 生产排障优先顺序和 `tenon deploy` 的只读观测用户见[线上排障与只读诊断](../installation/operations.md#agent-troubleshooting)。
