@@ -2,6 +2,7 @@ package openai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -150,28 +151,65 @@ func chatDecisionSystemPrompt(qs []ai.Question) string {
 }
 
 // chatDecisionUserContent 把决策请求的材料与图片编码为 chat/completions 的 user content。
+// chatDecisionUserContent 将决策材料和媒体编码为 chat/completions 的 user.content。
 func chatDecisionUserContent(req ai.DecisionRequest) (any, error) {
+	media := req.AllMedia()
 	var text string
-	if s, ok := req.Input.(string); ok {
-		text = s
-	} else {
-		raw, err := json.Marshal(req.Input)
-		if err != nil {
-			return nil, errors.Wrap(err, "ai/openai: marshal decision input")
+	if req.Input != nil && req.Input != "" {
+		if s, ok := req.Input.(string); ok {
+			text = s
+		} else {
+			raw, err := json.Marshal(req.Input)
+			if err != nil {
+				return nil, errors.Wrap(err, "ai/openai: marshal decision input")
+			}
+			text = string(raw)
 		}
-		text = string(raw)
 	}
-	if len(req.Images) == 0 {
+	if len(media) == 0 {
 		return text, nil
 	}
-	parts := []map[string]any{{"type": "text", "text": text}}
-	for _, img := range req.Images {
-		if img.Name != "" {
-			parts = append(parts, map[string]any{"type": "text", "text": img.Name + ":"})
+	var parts []map[string]any
+	if text != "" {
+		parts = append(parts, map[string]any{"type": "text", "text": text})
+	}
+	for _, m := range media {
+		if m.Name != "" {
+			parts = append(parts, map[string]any{"type": "text", "text": m.Name + ":"})
 		}
-		parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": img.DataURL()}})
+		switch {
+		case strings.HasPrefix(m.MIME, "image/"):
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": m.DataURL()}})
+		case strings.HasPrefix(m.MIME, "audio/"):
+			parts = append(parts, map[string]any{
+				"type": "input_audio",
+				"input_audio": map[string]string{
+					"data":   base64.StdEncoding.EncodeToString(m.Data),
+					"format": chatAudioFormat(m.MIME),
+				},
+			})
+		default:
+			file := map[string]string{"file_data": m.DataURL()}
+			if m.Name != "" {
+				file["filename"] = m.Name
+			}
+			parts = append(parts, map[string]any{"type": "file", "file": file})
+		}
 	}
 	return parts, nil
+}
+
+// chatAudioFormat 把音频 MIME 类型转换为 Chat Completions input_audio 使用的短格式名称。
+func chatAudioFormat(mimeType string) string {
+	base, _, _ := strings.Cut(mimeType, ";")
+	switch strings.TrimSpace(base) {
+	case "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave":
+		return "wav"
+	case "audio/mpeg", "audio/mp3":
+		return "mp3"
+	}
+	_, sub, _ := strings.Cut(strings.TrimSpace(base), "/")
+	return sub
 }
 
 // clamp01 把概率与置信度规范到 [0, 1] 区间内。

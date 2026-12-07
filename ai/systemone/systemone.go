@@ -7,10 +7,13 @@ package systemone
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/cockroachdb/errors"
 
@@ -73,8 +76,10 @@ type response struct {
 	Model   string            `json:"model"`
 	Answers map[string]answer `json:"answers"`
 	Usage   struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
+		InputTokens       int `json:"input_tokens"`
+		TotalInputTokens  int `json:"total_input_tokens"`
+		OutputTokens      int `json:"output_tokens"`
+		TotalOutputTokens int `json:"total_output_tokens"`
 	} `json:"usage"`
 }
 
@@ -88,7 +93,12 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	if err := c.OpenAI().Post(ctx, "systemone", body, &resp); err != nil {
 		return ai.Decision{}, errors.Wrap(err, "ai/systemone: decide")
 	}
-	out := ai.Decision{Answers: map[string]ai.Answer{}, Model: resp.Model, InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens}
+	out := ai.Decision{
+		Answers:      map[string]ai.Answer{},
+		Model:        resp.Model,
+		InputTokens:  cmp.Or(resp.Usage.InputTokens, resp.Usage.TotalInputTokens),
+		OutputTokens: cmp.Or(resp.Usage.OutputTokens, resp.Usage.TotalOutputTokens),
+	}
 	for _, q := range req.Questions {
 		a, ok := resp.Answers[q.Name]
 		if !ok {
@@ -103,17 +113,33 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	return out, nil
 }
 
-// state 在没有图片时原样发送材料，否则发送数组：材料，再依次是图片，命名的图片前面加上名称。
+// state 在没有媒体时原样发送材料，否则发送数组：材料（不为空时）与全部媒体（图片用 image_url，音频/视频/PDF 等用 media base64）。
 func state(req ai.DecisionRequest) any {
-	if len(req.Images) == 0 {
+	media := req.AllMedia()
+	if len(media) == 0 {
 		return req.Input
 	}
-	parts := []any{req.Input}
-	for _, img := range req.Images {
-		if img.Name != "" {
-			parts = append(parts, img.Name+":")
+	var parts []any
+	if req.Input != nil && req.Input != "" {
+		parts = append(parts, req.Input)
+	}
+	for _, m := range media {
+		if m.Name != "" {
+			parts = append(parts, m.Name+":")
 		}
-		parts = append(parts, object{{"type", "image_url"}, {"image_url", object{{"url", img.DataURL()}}}})
+		if strings.HasPrefix(m.MIME, "image/") {
+			parts = append(parts, object{{"type", "image_url"}, {"image_url", object{{"url", m.DataURL()}}}})
+			continue
+		}
+		mimeType := m.MIME
+		if mimeType == "" {
+			mimeType = "application/octet-stream"
+		}
+		parts = append(parts, object{
+			{"type", "media"},
+			{"mime_type", mimeType},
+			{"data", base64.StdEncoding.EncodeToString(m.Data)},
+		})
 	}
 	return parts
 }

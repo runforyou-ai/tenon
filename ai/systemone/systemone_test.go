@@ -102,6 +102,37 @@ func TestDecideImages(t *testing.T) {
 	assert.Equal(t, want, body["state"])
 }
 
+func TestDecideMultimodalAndTotalTokens(t *testing.T) {
+	url, got := server(t, `{"model": "gemini-decision-1", "answers": {"ok": {"type": "noul", "noul": 0.9}}, "usage": {"total_input_tokens": 142, "total_output_tokens": 3}}`)
+	c := systemone.New(ai.ModelConfig{Model: "gemini-decision-1", BaseURL: url, APIKey: "sk-test"})
+
+	res, err := c.Decide(t.Context(), ai.DecisionRequest{
+		Media: []ai.Media{
+			{Data: []byte("img"), MIME: "image/png", Name: "screen"},
+			{Data: []byte("aud"), MIME: "audio/mp3"},
+			{Data: []byte("vid"), MIME: "video/mp4"},
+			{Data: []byte("pdf"), MIME: "application/pdf", Name: "invoice"},
+		},
+		Questions: []ai.Question{ai.YesNo("ok", "附件是否清晰？")},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 142, res.InputTokens)
+	assert.Equal(t, 3, res.OutputTokens)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte((*got)[0].body), &body))
+	var want any
+	require.NoError(t, json.Unmarshal([]byte(`[
+	  "screen:",
+	  {"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1n"}},
+	  {"type": "media", "mime_type": "audio/mp3", "data": "YXVk"},
+	  {"type": "media", "mime_type": "video/mp4", "data": "dmlk"},
+	  "invoice:",
+	  {"type": "media", "mime_type": "application/pdf", "data": "cGRm"}
+	]`), &want))
+	assert.Equal(t, want, body["state"])
+}
+
 func TestDecideErrors(t *testing.T) {
 	url, _ := server(t, `{"answers": {"department": {"type": "noul", "noul": 1}}}`)
 	c := systemone.New(ai.ModelConfig{Model: "m", BaseURL: url, APIKey: "sk-test"})

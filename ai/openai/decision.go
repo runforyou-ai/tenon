@@ -66,23 +66,34 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	return out, nil
 }
 
-// decisionInput 在没有图片的文本材料时直接发送字符串，否则发送一条用户消息：文本或 JSON，再依次是图片，命名的图片前面加上名称。
+// decisionInput 在没有媒体的文本材料时直接发送字符串，否则发送一条用户消息：文本或 JSON，再依次是全部媒体，命名的媒体前面加上名称。
 func decisionInput(req ai.DecisionRequest) any {
+	media := req.AllMedia()
 	text, isText := req.Input.(string)
-	if isText && len(req.Images) == 0 {
+	if isText && len(media) == 0 {
 		return text
 	}
 	var parts []map[string]any
-	if isText {
-		parts = append(parts, map[string]any{"type": "input_text", "text": text})
-	} else {
-		parts = append(parts, map[string]any{"type": "input_json", "data": req.Input})
-	}
-	for _, img := range req.Images {
-		if img.Name != "" {
-			parts = append(parts, map[string]any{"type": "input_text", "text": img.Name + ":"})
+	if req.Input != nil && req.Input != "" {
+		if isText {
+			parts = append(parts, map[string]any{"type": "input_text", "text": text})
+		} else {
+			parts = append(parts, map[string]any{"type": "input_json", "data": req.Input})
 		}
-		parts = append(parts, map[string]any{"type": "input_image", "image_url": img.DataURL()})
+	}
+	for _, m := range media {
+		if m.Name != "" {
+			parts = append(parts, map[string]any{"type": "input_text", "text": m.Name + ":"})
+		}
+		if strings.HasPrefix(m.MIME, "image/") {
+			parts = append(parts, map[string]any{"type": "input_image", "image_url": m.DataURL()})
+			continue
+		}
+		part := map[string]any{"type": "input_file", "file_data": m.DataURL()}
+		if m.Name != "" {
+			part["filename"] = m.Name
+		}
+		parts = append(parts, part)
 	}
 	return []map[string]any{{"role": "user", "content": parts}}
 }
