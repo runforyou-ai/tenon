@@ -457,7 +457,7 @@ function Runs({
     />
   )
   const statusFilter = (
-    <ScrollArea type="never" offsetScrollbars={false} maw="100%">
+    <ScrollArea type="never" scrollbars="x" offsetScrollbars={false} maw="100%">
       <SegmentedControl
         value={status ?? ""}
         onChange={(v) => {

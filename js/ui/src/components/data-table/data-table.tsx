@@ -328,8 +328,8 @@ export function DataTable<T>(props: DataTableProps<T>): ReactNode {
         storeColumnsKey={storeColumnsKey}
         idAccessor={key as never}
         fetching={props.loading}
-        // 放不下时显示横向滚动条：窄屏上提示表格还可以左右滚动。
-        scrollAreaProps={{ type: "auto" }}
+        // 表格高度随行数自然撑开，仅在宽度溢出时提供横向滚动条，纵向滚动由外层页面承接。
+        scrollAreaProps={{ type: "auto", scrollbars: "x" }}
         loaderSize={22}
         loaderBackgroundBlur={1.5}
         noRecordsText={typeof props.empty === "string" ? props.empty : t("tenon.table.empty")}

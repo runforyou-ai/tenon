@@ -648,7 +648,7 @@ function FailedJobs({
   }
   const filter =
     options.length <= 5 ? (
-      <ScrollArea type="never" offsetScrollbars={false} maw="100%">
+      <ScrollArea type="never" scrollbars="x" offsetScrollbars={false} maw="100%">
         <SegmentedControl
           value={topic ?? ""}
           onChange={choose}

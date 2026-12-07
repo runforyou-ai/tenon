@@ -128,9 +128,21 @@
   cursor: default;
 }
 
-:root[data-tn-app="true"]
-  :is(.mantine-ScrollArea-viewport, .tn-ws-main, .tn-ws-modules, .tn-pane-body, .tn-ws-mobile-hub-scroll) {
+/* 独立滚动容器将滚动链收敛在容器内；ScrollArea 按启用的滚动轴收敛，并优先使用组件传入的 overscrollBehavior。 */
+:root[data-tn-app="true"] :is(.tn-ws-main, .tn-ws-modules, .tn-pane-body, .tn-ws-mobile-hub-scroll) {
   overscroll-behavior: contain;
+}
+
+:where(:root[data-tn-app="true"]) .mantine-ScrollArea-viewport[data-scrollbars="xy"] {
+  overscroll-behavior: var(--scrollarea-over-scroll-behavior, contain);
+}
+
+:where(:root[data-tn-app="true"]) .mantine-ScrollArea-viewport[data-scrollbars="x"] {
+  overscroll-behavior: var(--scrollarea-over-scroll-behavior, contain auto);
+}
+
+:where(:root[data-tn-app="true"]) .mantine-ScrollArea-viewport[data-scrollbars="y"] {
+  overscroll-behavior: var(--scrollarea-over-scroll-behavior, auto contain);
 }
 
 /* 桌面端原生细型滚动条，使用零特异度选择器保留显式隐藏滚动条区域的行为。 */
