@@ -3,6 +3,7 @@
  * 适用于官网、文档站、登录门户与嵌入式组件。
  */
 @import "@mantine/core/styles.css";
+@import "./components/markdown/markdown.css";
 
 /*
  * 中英文共用码位的标点：引号 ‘’“”、省略号 …、破折号 —、间隔号 ·。西文字体排在字体栈前面，这几个字符在中文里

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./core": "./src/core.ts",
     "./chat": "./src/features/chat.ts",
+    "./markdown": "./src/components/markdown/index.ts",
     "./theme": "./src/theme/theme.ts",
     "./i18n": "./src/i18n/index.ts",
     "./base.css": "./src/base.css",
@@ -45,7 +46,16 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "ai": "^7.0.159",
-    "@ai-sdk/react": "^4.0.163"
+    "@ai-sdk/react": "^4.0.163",
+    "katex": "^0.19.1",
+    "marked": "^18.4.0",
+    "mermaid": "^12.4.1",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remend": "^1.5.1",
+    "shiki": "^4.6.1"
   },
   "peerDependenciesMeta": {
     "@dnd-kit/core": {
@@ -96,7 +106,34 @@
     "dayjs": {
       "optional": true
     },
+    "katex": {
+      "optional": true
+    },
     "mantine-datatable": {
+      "optional": true
+    },
+    "marked": {
+      "optional": true
+    },
+    "mermaid": {
+      "optional": true
+    },
+    "react-markdown": {
+      "optional": true
+    },
+    "remark-breaks": {
+      "optional": true
+    },
+    "remark-gfm": {
+      "optional": true
+    },
+    "remark-math": {
+      "optional": true
+    },
+    "remend": {
+      "optional": true
+    },
+    "shiki": {
       "optional": true
     }
   }
