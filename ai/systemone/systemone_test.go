@@ -16,8 +16,9 @@ import (
 )
 
 type recorded struct {
-	path string
-	body string
+	path   string
+	body   string
+	header http.Header
 }
 
 func server(t *testing.T, response string) (string, *[]recorded) {
@@ -26,7 +27,7 @@ func server(t *testing.T, response string) (string, *[]recorded) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer sk-test", r.Header.Get("Authorization"))
 		body, _ := io.ReadAll(r.Body)
-		got = append(got, recorded{r.URL.Path, string(body)})
+		got = append(got, recorded{r.URL.Path, string(body), r.Header.Clone()})
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, response)
 	}))
@@ -69,6 +70,8 @@ func TestDecide(t *testing.T) {
 
 	require.Len(t, *got, 1)
 	assert.Equal(t, "/compatible-mode/v1/systemone", (*got)[0].path)
+	assert.Empty(t, (*got)[0].header.Get("TypeSafe-Danger-Zone-Images"))
+	assert.NotContains(t, (*got)[0].body, `"assets"`)
 	// 选项按传入的顺序编码，technical 在 billing 之前。
 	assert.JSONEq(t, `{
 	  "model": "decision-model-preview",
@@ -84,53 +87,66 @@ func TestDecide(t *testing.T) {
 }
 
 func TestDecideImages(t *testing.T) {
-	url, got := server(t, `{"answers": {"damaged": {"type": "noul", "noul": 0.1}}}`)
-	c := systemone.New(ai.ModelConfig{Model: "m", BaseURL: url, APIKey: "sk-test"})
+	url, got := server(t, `{"model": "jev-latest", "answers": {"damaged": {"type": "noul", "noul": 0.1}}, "usage": {"input_tokens": 80, "output_tokens": 0}}`)
+	c := systemone.New(ai.ModelConfig{Model: "jev-latest", BaseURL: url, APIKey: "sk-test"})
 
-	_, err := c.Decide(t.Context(), ai.DecisionRequest{
+	res, err := c.Decide(t.Context(), ai.DecisionRequest{
 		Input:     "检查商品照片。",
 		Images:    []ai.Media{{Data: []byte("a"), MIME: "image/png", Name: "front"}, {Data: []byte("b"), MIME: "image/jpeg"}},
 		Questions: []ai.Question{ai.YesNo("damaged", "front 是否破损？")},
 	})
 	require.NoError(t, err)
-	var body map[string]any
+	assert.Equal(t, 80, res.InputTokens)
+	assert.Equal(t, "true", (*got)[0].header.Get("TypeSafe-Danger-Zone-Images"))
+
+	var body struct {
+		State  []any `json:"state"`
+		Assets map[string]struct {
+			Type       string `json:"type"`
+			Format     string `json:"format"`
+			DataBase64 string `json:"data_base64"`
+		} `json:"assets"`
+	}
 	require.NoError(t, json.Unmarshal([]byte((*got)[0].body), &body))
-	var want any
-	require.NoError(t, json.Unmarshal([]byte(`["检查商品照片。", "front:",
-	  {"type": "image_url", "image_url": {"url": "data:image/png;base64,YQ=="}},
-	  {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,Yg=="}}]`), &want))
-	assert.Equal(t, want, body["state"])
+	require.Len(t, body.State, 4)
+	assert.Equal(t, "检查商品照片。", body.State[0])
+	assert.Equal(t, "front:", body.State[1])
+	k1, ok := body.State[2].(string)
+	require.True(t, ok)
+	k2, ok := body.State[3].(string)
+	require.True(t, ok)
+	assert.Equal(t, "image", body.Assets[k1].Type)
+	assert.Equal(t, "png", body.Assets[k1].Format)
+	assert.Equal(t, "YQ==", body.Assets[k1].DataBase64)
+	assert.Equal(t, "image", body.Assets[k2].Type)
+	assert.Equal(t, "jpeg", body.Assets[k2].Format)
+	assert.Equal(t, "Yg==", body.Assets[k2].DataBase64)
 }
 
-func TestDecideMultimodalAndTotalTokens(t *testing.T) {
-	url, got := server(t, `{"model": "gemini-decision-1", "answers": {"ok": {"type": "noul", "noul": 0.9}}, "usage": {"total_input_tokens": 142, "total_output_tokens": 3}}`)
-	c := systemone.New(ai.ModelConfig{Model: "gemini-decision-1", BaseURL: url, APIKey: "sk-test"})
+func TestDecideImageOnlyAndUnsupportedMIME(t *testing.T) {
+	url, got := server(t, `{"model": "jev-latest", "answers": {"ok": {"type": "noul", "noul": 0.9}}, "usage": {"input_tokens": 50}}`)
+	c := systemone.New(ai.ModelConfig{Model: "jev-latest", BaseURL: url, APIKey: "sk-test"})
 
-	res, err := c.Decide(t.Context(), ai.DecisionRequest{
-		Media: []ai.Media{
-			{Data: []byte("img"), MIME: "image/png", Name: "screen"},
-			{Data: []byte("aud"), MIME: "audio/mp3"},
-			{Data: []byte("vid"), MIME: "video/mp4"},
-			{Data: []byte("pdf"), MIME: "application/pdf", Name: "invoice"},
-		},
-		Questions: []ai.Question{ai.YesNo("ok", "附件是否清晰？")},
+	_, err := c.Decide(t.Context(), ai.DecisionRequest{
+		Media:     []ai.Media{{Data: []byte("img"), MIME: "image/png"}},
+		Questions: []ai.Question{ai.YesNo("ok", "是否清晰？")},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 142, res.InputTokens)
-	assert.Equal(t, 3, res.OutputTokens)
-
-	var body map[string]any
+	assert.Equal(t, "true", (*got)[0].header.Get("TypeSafe-Danger-Zone-Images"))
+	var body struct {
+		State  string         `json:"state"`
+		Assets map[string]any `json:"assets"`
+	}
 	require.NoError(t, json.Unmarshal([]byte((*got)[0].body), &body))
-	var want any
-	require.NoError(t, json.Unmarshal([]byte(`[
-	  "screen:",
-	  {"type": "image_url", "image_url": {"url": "data:image/png;base64,aW1n"}},
-	  {"type": "media", "mime_type": "audio/mp3", "data": "YXVk"},
-	  {"type": "media", "mime_type": "video/mp4", "data": "dmlk"},
-	  "invoice:",
-	  {"type": "media", "mime_type": "application/pdf", "data": "cGRm"}
-	]`), &want))
-	assert.Equal(t, want, body["state"])
+	assert.Contains(t, body.Assets, body.State)
+
+	for _, mime := range []string{"audio/mp3", "video/mp4", "application/pdf", "image/webp"} {
+		_, err = c.Decide(t.Context(), ai.DecisionRequest{
+			Media:     []ai.Media{{Data: []byte("x"), MIME: mime}},
+			Questions: []ai.Question{ai.YesNo("ok", "?")},
+		})
+		assert.ErrorContains(t, err, "unsupported media MIME")
+	}
 }
 
 func TestDecideErrors(t *testing.T) {

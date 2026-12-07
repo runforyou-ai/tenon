@@ -42,7 +42,11 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	if err := req.Validate(); err != nil {
 		return ai.Decision{}, err
 	}
-	body := map[string]any{"model": c.model, "input": decisionInput(req), "questions": decisionQuestions(req.Questions)}
+	inputVal, err := decisionInput(req)
+	if err != nil {
+		return ai.Decision{}, err
+	}
+	body := map[string]any{"model": c.model, "input": inputVal, "questions": decisionQuestions(req.Questions)}
 	var resp decisionResponse
 	if err := c.client.Post(ctx, "decisions", body, &resp); err != nil {
 		return ai.Decision{}, errors.Wrap(err, "ai/openai: decide")
@@ -66,12 +70,12 @@ func (c *Client) Decide(ctx context.Context, req ai.DecisionRequest) (ai.Decisio
 	return out, nil
 }
 
-// decisionInput 在没有媒体的文本材料时直接发送字符串，否则发送一条用户消息：文本或 JSON，再依次是全部媒体，命名的媒体前面加上名称。
-func decisionInput(req ai.DecisionRequest) any {
+// decisionInput 按 OpenAI Decisions 规范生成 input：纯文本直传字符串，结构化数据或带图片时发送 user 消息列表（仅支持 image/*，编为 input_image）。
+func decisionInput(req ai.DecisionRequest) (any, error) {
 	media := req.AllMedia()
 	text, isText := req.Input.(string)
 	if isText && len(media) == 0 {
-		return text
+		return text, nil
 	}
 	var parts []map[string]any
 	if req.Input != nil && req.Input != "" {
@@ -82,20 +86,15 @@ func decisionInput(req ai.DecisionRequest) any {
 		}
 	}
 	for _, m := range media {
+		if !strings.HasPrefix(m.MIME, "image/") {
+			return nil, errors.Newf("ai/openai: decisions supports only image media, got %q", m.MIME)
+		}
 		if m.Name != "" {
 			parts = append(parts, map[string]any{"type": "input_text", "text": m.Name + ":"})
 		}
-		if strings.HasPrefix(m.MIME, "image/") {
-			parts = append(parts, map[string]any{"type": "input_image", "image_url": m.DataURL()})
-			continue
-		}
-		part := map[string]any{"type": "input_file", "file_data": m.DataURL()}
-		if m.Name != "" {
-			part["filename"] = m.Name
-		}
-		parts = append(parts, part)
+		parts = append(parts, map[string]any{"type": "input_image", "image_url": m.DataURL()})
 	}
-	return []map[string]any{{"role": "user", "content": parts}}
+	return []map[string]any{{"role": "user", "content": parts}}, nil
 }
 
 // decisionQuestions 把问题转换为决策接口的请求参数。
