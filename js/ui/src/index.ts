@@ -34,6 +34,7 @@ export * from "./components/inspector"
 export * from "./components/period/period"
 export * from "./components/row-actions"
 export {
+  resolveScrollDownVisible,
   type StickToBottom,
   type StickToBottomOptions,
   useStickToBottom,
