@@ -1499,6 +1499,13 @@ fieldset:disabled .tn-active:active {
   gap: 8px;
 }
 
+/* 菜单项由 flex gap 统一控制子元素间距，清零 Mantine 内置指示器与左右槽外边距以消除叠加留白。 */
+.tn-context-menu-dropdown .mantine-Menu-itemIndicator,
+.tn-context-menu-dropdown .mantine-Menu-itemSection[data-position="left"],
+.tn-context-menu-dropdown .mantine-Menu-itemSection[data-position="right"] {
+  margin-inline: 0;
+}
+
 .tn-context-menu-option-content {
   display: flex;
   align-items: center;
