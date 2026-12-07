@@ -19,8 +19,43 @@ export interface StickToBottomOptions<T> {
   followSignal?: number
   /** 为 true 时延后首次滚到底部（例如搜索定位需要先滚到命中条目）。 */
   hold?: boolean
-  /** 距离底部的阈值像素，默认 80。 */
+  /** 距离底部的贴底阈值像素，默认 80。 */
   threshold?: number
+  /** 无新消息时显示“回到底部”按钮的距底像素阈值；省略时按视口高度的 60% 与 360px 取较大值。 */
+  showButtonThreshold?: number
+}
+
+/** 无新消息时显示“回到底部”按钮的最小距底像素阈值。 */
+const DEFAULT_SHOW_BUTTON_MIN_THRESHOLD = 360
+
+/** 无新消息时显示“回到底部”按钮的视口高度比例阈值。 */
+const DEFAULT_SHOW_BUTTON_VIEWPORT_RATIO = 0.6
+
+/** “回到底部”按钮显示与隐藏之间的滞回像素缓冲。 */
+const SHOW_BUTTON_HYSTERESIS = 80
+
+/** 计算无新消息时“回到底部”按钮在当前滚动位置下的可见状态。 */
+export function resolveScrollDownVisible({
+  gap,
+  clientHeight,
+  current,
+  threshold = 80,
+  showButtonThreshold,
+}: {
+  gap: number
+  clientHeight: number
+  current: boolean
+  threshold?: number
+  showButtonThreshold?: number
+}): boolean {
+  const showThreshold =
+    showButtonThreshold !== undefined
+      ? Math.max(threshold, showButtonThreshold)
+      : Math.max(DEFAULT_SHOW_BUTTON_MIN_THRESHOLD, Math.round(clientHeight * DEFAULT_SHOW_BUTTON_VIEWPORT_RATIO))
+  if (gap > showThreshold) return true
+  const hideThreshold = Math.max(threshold, showThreshold - SHOW_BUTTON_HYSTERESIS)
+  if (gap <= hideThreshold) return false
+  return current
 }
 
 /** 列表上一次的尾部快照，用于区分头部插入历史条目与尾部新增条目。 */
@@ -113,6 +148,7 @@ export function useStickToBottom<T>({
   followSignal = 0,
   hold = false,
   threshold = 80,
+  showButtonThreshold,
 }: StickToBottomOptions<T>): StickToBottom {
   const scroller = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
@@ -126,8 +162,9 @@ export function useStickToBottom<T>({
   isOwnRef.current = isOwn
   const countItemRef = useRef(countItem)
   countItemRef.current = countItem
-  const [showScrollDown, setShowScrollDown] = useState(false)
+  const [farFromBottom, setFarFromBottom] = useState(false)
   const [unseenCount, setUnseenCount] = useState(0)
+  const showScrollDown = unseenCount > 0 || farFromBottom
 
   useEffect(() => {
     if (!ready) return
@@ -148,13 +185,12 @@ export function useStickToBottom<T>({
       if (hasOwn || nearBottom.current) {
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
         nearBottom.current = true
-        setShowScrollDown(false)
+        setFarFromBottom(false)
         setUnseenCount(0)
       } else {
         const incoming = countItemRef.current ? added.filter((it) => countItemRef.current?.(it)).length : added.length
         if (incoming > 0) {
           setUnseenCount((n) => n + incoming)
-          setShowScrollDown(true)
         }
       }
     }
@@ -186,19 +222,27 @@ export function useStickToBottom<T>({
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight
     nearBottom.current = gap <= threshold
     if (gap <= threshold) {
-      setShowScrollDown(false)
+      setFarFromBottom(false)
       setUnseenCount(0)
-    } else if (gap > threshold + 40) {
-      setShowScrollDown(true)
+      return
     }
-  }, [threshold])
+    setFarFromBottom((prev) =>
+      resolveScrollDownVisible({
+        gap,
+        clientHeight: el.clientHeight,
+        current: prev,
+        threshold,
+        showButtonThreshold,
+      }),
+    )
+  }, [showButtonThreshold, threshold])
 
   const scrollToBottom = useCallback(() => {
     const el = scroller.current
     if (!el) return
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
     nearBottom.current = true
-    setShowScrollDown(false)
+    setFarFromBottom(false)
     setUnseenCount(0)
   }, [])
 

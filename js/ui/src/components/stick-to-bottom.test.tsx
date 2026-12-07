@@ -2,7 +2,13 @@ import { MantineProvider } from "@mantine/core"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { captureTailSnapshot, findTailAdded, type StickToBottom, useStickToBottom } from "./stick-to-bottom"
+import {
+  captureTailSnapshot,
+  findTailAdded,
+  resolveScrollDownVisible,
+  type StickToBottom,
+  useStickToBottom,
+} from "./stick-to-bottom"
 
 interface Msg {
   id: string
@@ -33,6 +39,41 @@ describe("useStickToBottom", () => {
     )
     expect(html).toContain('data-show="false"')
     expect(html).toContain('data-unseen="0"')
+  })
+})
+
+describe("resolveScrollDownVisible", () => {
+  it("uses minimum threshold and hysteresis on shorter viewports", () => {
+    expect(resolveScrollDownVisible({ gap: 150, clientHeight: 500, current: false })).toBe(false)
+    expect(resolveScrollDownVisible({ gap: 360, clientHeight: 500, current: false })).toBe(false)
+    expect(resolveScrollDownVisible({ gap: 361, clientHeight: 500, current: false })).toBe(true)
+    expect(resolveScrollDownVisible({ gap: 320, clientHeight: 500, current: true })).toBe(true)
+    expect(resolveScrollDownVisible({ gap: 280, clientHeight: 500, current: true })).toBe(false)
+  })
+
+  it("scales threshold with viewport height on taller viewports", () => {
+    expect(resolveScrollDownVisible({ gap: 450, clientHeight: 800, current: false })).toBe(false)
+    expect(resolveScrollDownVisible({ gap: 481, clientHeight: 800, current: false })).toBe(true)
+    expect(resolveScrollDownVisible({ gap: 430, clientHeight: 800, current: true })).toBe(true)
+    expect(resolveScrollDownVisible({ gap: 400, clientHeight: 800, current: true })).toBe(false)
+  })
+
+  it("respects custom showButtonThreshold and clamps hide threshold to stick threshold", () => {
+    expect(resolveScrollDownVisible({ gap: 250, clientHeight: 400, current: false, showButtonThreshold: 280 })).toBe(
+      false,
+    )
+    expect(resolveScrollDownVisible({ gap: 281, clientHeight: 400, current: false, showButtonThreshold: 280 })).toBe(
+      true,
+    )
+    expect(resolveScrollDownVisible({ gap: 220, clientHeight: 400, current: true, showButtonThreshold: 280 })).toBe(
+      true,
+    )
+    expect(resolveScrollDownVisible({ gap: 200, clientHeight: 400, current: true, showButtonThreshold: 280 })).toBe(
+      false,
+    )
+    expect(
+      resolveScrollDownVisible({ gap: 80, clientHeight: 400, current: true, threshold: 80, showButtonThreshold: 100 }),
+    ).toBe(false)
   })
 })
 
