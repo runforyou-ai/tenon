@@ -39,10 +39,11 @@ var beforeDone func(*Run)
 func RunOnWorkers() Option { return func(rs *Runs) { rs.workers = true } }
 
 const (
-	opStart   = "start"
-	opNotify  = "notify"
-	opApprove = "approve"
-	opReject  = "reject"
+	opStart         = "start"
+	opNotify        = "notify"
+	opApprove       = "approve"
+	opReject        = "reject"
+	opCancelPending = "cancel_pending"
 )
 
 // dispatchReq 是转交给 worker 的请求。
@@ -58,9 +59,10 @@ type dispatchReq struct {
 
 // dispatchReply 是 worker 的回复：先 claimed 表示已经接手，再 done 给出结果。
 type dispatchReply struct {
-	Kind  string     `json:"kind"`
-	Run   string     `json:"run,omitempty"` // done：开始或继续的运行；为空表示没有运行，例如还有调用等待审批
-	Error *wireError `json:"error,omitempty"`
+	Kind    string     `json:"kind"`
+	Run     string     `json:"run,omitempty"`     // done：开始或继续的运行；为空表示没有运行，例如还有调用等待审批
+	Cleared int        `json:"cleared,omitempty"` // cancel_pending：清理的待审批调用数量
+	Error   *wireError `json:"error,omitempty"`
 }
 
 // wireError 是跨实例传递的错误。errorx 错误按错误码还原，errors.Is 和 HTTP 状态码不变。
@@ -114,12 +116,38 @@ func (rs *Runs) dispatch(ctx context.Context, req dispatchReq, opts []agent.RunO
 	if len(opts) > 0 {
 		return nil, ErrRunOptions
 	}
+	reply, err := rs.dispatchRaw(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if reply.Run == "" {
+		return nil, nil
+	}
+	return rs.getRun(ctx, req.UserID, req.Session, reply.Run)
+}
+
+// dispatchCancelPending 把批量取消待审批调用的请求转交给 worker，并返回清理数量。
+func (rs *Runs) dispatchCancelPending(ctx context.Context, userID, sessionID, reason string) (int, error) {
+	reply, err := rs.dispatchRaw(ctx, dispatchReq{
+		Op:      opCancelPending,
+		UserID:  userID,
+		Session: sessionID,
+		Reason:  reason,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return reply.Cleared, nil
+}
+
+// dispatchRaw 向 worker 发送请求并等待最终 reply，提取自 dispatch 供多类操作复用。
+func (rs *Runs) dispatchRaw(ctx context.Context, req dispatchReq) (dispatchReply, error) {
 	c := rs.cluster
 	req.ID = uuid.NewString()
 	sub := c.hub.Subscribe(replyTopic(req.ID))
 	defer sub.Close()
 	if err := c.publish(c.dispatchTopic(), req); err != nil {
-		return nil, err
+		return dispatchReply{}, err
 	}
 	wait := time.NewTimer(replyTimeout)
 	defer wait.Stop()
@@ -128,7 +156,7 @@ func (rs *Runs) dispatch(ctx context.Context, req dispatchReq, opts []agent.RunO
 		select {
 		case msg, ok := <-sub.C():
 			if !ok {
-				return nil, errors.Wrap(sub.Err(), "chat: dispatch")
+				return dispatchReply{}, errors.Wrap(sub.Err(), "chat: dispatch")
 			}
 			var reply dispatchReply
 			if err := json.Unmarshal(msg.Data, &reply); err != nil {
@@ -143,19 +171,16 @@ func (rs *Runs) dispatch(ctx context.Context, req dispatchReq, opts []agent.RunO
 				continue
 			}
 			if reply.Error != nil {
-				return nil, reply.Error.decode()
+				return dispatchReply{}, reply.Error.decode()
 			}
-			if reply.Run == "" {
-				return nil, nil
-			}
-			return rs.getRun(ctx, req.UserID, req.Session, reply.Run)
+			return reply, nil
 		case <-wait.C:
 			if !claimed {
-				return nil, ErrNoWorker.New()
+				return dispatchReply{}, ErrNoWorker.New()
 			}
-			return nil, errors.Newf("chat: %s: the worker did not finish in %s", req.Op, dispatchTimeout)
+			return dispatchReply{}, errors.Newf("chat: %s: the worker did not finish in %s", req.Op, dispatchTimeout)
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return dispatchReply{}, ctx.Err()
 		}
 	}
 }
@@ -216,6 +241,7 @@ func (rs *Runs) serveOne(req dispatchReq) {
 	reply(dispatchReply{Kind: "claimed"})
 
 	var run *Run
+	var cleared int
 	var err error
 	switch req.Op {
 	case opStart:
@@ -230,10 +256,12 @@ func (rs *Runs) serveOne(req dispatchReq) {
 		run, err = rs.approveLocal(ctx, req.UserID, req.Session, req.CallID, nil)
 	case opReject:
 		run, err = rs.rejectLocal(ctx, req.UserID, req.Session, req.CallID, req.Reason, nil)
+	case opCancelPending:
+		cleared, err = rs.cancelPendingLocal(ctx, req.UserID, req.Session, req.Reason)
 	default:
 		err = errors.Newf("chat: unknown dispatched operation %q", req.Op)
 	}
-	out := dispatchReply{Kind: "done", Error: encodeError(err)}
+	out := dispatchReply{Kind: "done", Cleared: cleared, Error: encodeError(err)}
 	if run != nil {
 		out.Run = run.ID
 		if beforeDone != nil {

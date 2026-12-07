@@ -260,6 +260,8 @@ ID 由附件内容计算，之前几轮的附件也能找到，`chat.Attachments
 - 运行在其他工具执行完后停下，消息流为每个调用发出 `tool-approval-request`，前端用 [`useAssistantChat`](../frontend/features.md#ai-chat) 的 `pending` 和 `respond` 显示和提交。
 - 审批结果发给 `POST /assistant/chat`，`Submit` 执行批准的调用，把拒绝的理由告诉模型，全部有了决定后对话继续；还有调用未决定时 `Submit` 返回 `nil`，`UIStream` 推送一个空的回答。
 - 待审批的调用保存在对话中，几小时后、在任何实例上都能审批。不用 `useChat` 时用 `Runs.Pending`、`Runs.Approve`、`Runs.Reject`。
+- `Runs.Approve` 在上下文中注入对话与当前 `chat.ToolCall`，工具或钩子用 `chat.ToolCallFromContext(ctx)` 取出调用 ID；传入 `chat.ApprovalExecutor` 可将批准后的工具执行接回统一的 `ToolCallbacks` 中间件（`chat.ExecuteTool`）。
+- 审批超时或对话交接人工时，调用 `Runs.CancelPending(ctx, userID, sessionID, reason)` 批量写入拒绝结果且不继续触发模型，解除 `chat.ErrAwaitingApproval` 阻塞。
 - 等待审批期间发送新消息返回 `chat.ErrAwaitingApproval`：模型要先得到调用结果。
 
 <a id="choosing-agents"></a>
@@ -499,6 +501,33 @@ d := r.Decide(ctx, router.Request{
 - `Policy.Rules` 定义前置确定性短路规则；命中规则或仅剩一个可行档位时跳过分类器。
 - 分类器超时、出错或拒答时自动回退到 `FallbackModel`，置信度低于 `MinConfidence` 时自动向更高 `Rank` 升档。
 - `SessionMode` 支持 `SessionStateless`、`SessionSticky`（锁定首轮模型以命中上游上下文缓存）与 `SessionEscalateOnly`（同会话只升不降）。
+
+<a id="middleware"></a>
+## 循环护栏与运行观测：`chat.NewMiddleware`
+
+在构建 `llmagent` 时挂载 `chat.WithLoopLimits` 与 `chat.WithMiddleware`，为 ReAct 循环补充步数收尾、重复调用防呆、沙盒模拟拦截、敏感入参脱敏与步骤观测：
+
+```go
+mw := chat.NewMiddleware(chat.MiddlewareConfig{
+    MaxDuplicateToolCalls: 2,                                   // 同工具同参数最多调用 2 次
+    SandboxApprovalTools:  map[string]bool{"refund_order": true}, // 沙盒模式下拦截高风险工具并回调 OnSandboxApproval
+    Observer: chat.RunObserver{
+        OnStep:          func(ctx context.Context, s chat.Step) { /* 落库步骤耗时与状态 */ },
+        OnToolExecution: func(ctx context.Context, e chat.ToolExecution) { /* 记录脱敏入参 Arguments 与真实 CallID */ },
+    },
+})
+
+ag := llmagent.New("support",
+    llmagent.WithModel(chat.NewModel(cfg.AI)),
+    llmagent.WithTools(tools),
+    chat.WithLoopLimits(8, 10, ""), // 达工具步数或模型轮次上限时要求模型基于已有结果直接收敛回复
+    chat.WithMiddleware(mw),
+)
+```
+
+- **脱敏与摘要**：`chat.RedactJSON(raw, maxRunes, extraSensitiveKeys...)` 递归将 `token`、`secret`、`password`、`api_key`、`authorization` 等敏感字段替换为 `"***"` 后按字符安全截断。
+- **流式去重**：`Middleware.ModelCallbacks` 自动忽略流式增量的中间 `IsPartial` 分片，每轮模型请求只触发一次 `StepLLM`。
+- **审批复用**：装配 `Runs` 时传入 `chat.ApprovalExecutor(func(ctx context.Context, _ chat.Conversation, call chat.ToolCall, t tool.CallableTool) (any, error) { return mw.ExecuteTool(ctx, call, t) })`，审批通过后的执行与主循环共用一套回调链。
 
 <a id="deployment"></a>
 ## 部署

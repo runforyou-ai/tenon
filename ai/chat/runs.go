@@ -44,16 +44,17 @@ const steerExtension = "trpc_agent.steer.queued_user_message"
 //
 // 同一个对话同时只有一个运行；运行结束后保留一段时间（默认 1 分钟），让断线的客户端接上剩余的事件。
 type Runs struct {
-	app         string
-	runner      runner.Runner
-	sessions    session.Service // 对话存储；使用 UseHistory 时为 nil
-	history     HistoryStore
-	ephemeral   session.Service                                             // 使用 UseHistory 时，每一轮运行的临时会话
-	approval    map[string]tool.CallableTool                                // 需要审批的工具；RequireApprovalOf 只登记名称，值为 nil
-	approvalFor func(ctx context.Context, c Conversation) ([]string, error) // 按对话动态返回需要审批的工具名称
-	choose      func(ctx context.Context, c Conversation) (agent.Agent, error)
-	keep        time.Duration
-	logger      *slog.Logger
+	app          string
+	runner       runner.Runner
+	sessions     session.Service // 对话存储；使用 UseHistory 时为 nil
+	history      HistoryStore
+	ephemeral    session.Service                                                                            // 使用 UseHistory 时，每一轮运行的临时会话
+	approval     map[string]tool.CallableTool                                                               // 需要审批的工具；RequireApprovalOf 只登记名称，值为 nil
+	approvalFor  func(ctx context.Context, c Conversation) ([]string, error)                                // 按对话动态返回需要审批的工具名称
+	execApproval func(ctx context.Context, c Conversation, call ToolCall, t tool.CallableTool) (any, error) // 审批通过后执行工具的可选钩子
+	choose       func(ctx context.Context, c Conversation) (agent.Agent, error)
+	keep         time.Duration
+	logger       *slog.Logger
 
 	runnerOpts []runner.Option
 	cluster    *cluster // 多实例协作，见 Cluster；nil 表示单实例
@@ -98,6 +99,15 @@ func RequireApprovalFunc(fn func(ctx context.Context, c Conversation) ([]string,
 		panic("chat: nil approval resolver")
 	}
 	return func(rs *Runs) { rs.approvalFor = fn }
+}
+
+// ApprovalExecutor 自定义 Runs.Approve 批准工具调用后的执行钩子，取代直接调用 t.Call。
+// 常用于让审批后的工具复用与正常 ReAct 循环一致的 ToolCallbacks、审计与脱敏逻辑。fn 为 nil 时 panic。
+func ApprovalExecutor(fn func(ctx context.Context, c Conversation, call ToolCall, t tool.CallableTool) (any, error)) Option {
+	if fn == nil {
+		panic("chat: nil approval executor")
+	}
+	return func(rs *Runs) { rs.execApproval = fn }
 }
 
 // hasApproval 报告 Runs 是否配置了静态或动态工具审批规则。
@@ -517,12 +527,19 @@ func (rs *Runs) Approve(ctx context.Context, userID, sessionID, callID string, o
 // approveLocal 在本实例上执行批准的工具调用 callID，再继续运行。
 func (rs *Runs) approveLocal(ctx context.Context, userID, sessionID, callID string, opts []agent.RunOption) (*Run, error) {
 	key := rs.key(userID, sessionID)
+	conv := rs.conversation(key)
 	return rs.resolve(ctx, key, callID, opts, func(call ToolCall) string {
-		t, err := rs.approvalTool(ctx, key, call.Name)
+		callCtx := withToolCall(withConversation(ctx, conv), call)
+		t, err := rs.approvalTool(callCtx, key, call.Name)
 		if err != nil {
 			return "Error: " + err.Error()
 		}
-		out, err := t.Call(ctx, []byte(call.Arguments))
+		var out any
+		if rs.execApproval != nil {
+			out, err = rs.execApproval(callCtx, conv, call, t)
+		} else {
+			out, err = t.Call(callCtx, []byte(call.Arguments))
+		}
 		if err != nil {
 			return "Error: " + err.Error()
 		}
@@ -535,6 +552,78 @@ func (rs *Runs) approveLocal(ctx context.Context, userID, sessionID, callID stri
 		}
 		return string(b)
 	})
+}
+
+// CancelPending 批量将对话中尚未处理的待审批工具调用标记为已拒绝/过期（写入对应工具结果而不触发下一轮 LLM 运行），
+// 返回本次收口清理的调用数；用于审批超时或会话交接人工时解除 ErrAwaitingApproval 状态阻塞。
+func (rs *Runs) CancelPending(ctx context.Context, userID, sessionID, reason string) (int, error) {
+	if rs.workers {
+		return rs.dispatchCancelPending(ctx, userID, sessionID, reason)
+	}
+	return rs.cancelPendingLocal(ctx, userID, sessionID, reason)
+}
+
+// cancelPendingLocal 在本实例上获取对话锁并清理全部待审批调用，不启动新的运行。
+func (rs *Runs) cancelPendingLocal(ctx context.Context, userID, sessionID, reason string) (int, error) {
+	key := rs.key(userID, sessionID)
+	rs.mu.Lock()
+	if rs.localBusyLocked(key) {
+		rs.mu.Unlock()
+		return 0, ErrBusy.New()
+	}
+	rs.appending[key] = true
+	rs.mu.Unlock()
+	defer func() {
+		rs.mu.Lock()
+		delete(rs.appending, key)
+		rs.mu.Unlock()
+	}()
+
+	var own *owner
+	if rs.cluster != nil {
+		var err error
+		own, err = rs.cluster.acquire(ctx, key)
+		if err != nil {
+			return 0, err
+		}
+		defer own.release()
+	}
+
+	t, pending, err := rs.pending(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if len(pending) == 0 {
+		return 0, nil
+	}
+
+	content := rejection(reason)
+	cleared := 0
+	for _, p := range pending {
+		msg := model.NewToolMessage(p.call.ID, p.call.Name, content)
+		if rs.history != nil {
+			if err := rs.save(ctx, key, Entry{Message: msg}); err != nil {
+				return cleared, err
+			}
+			cleared++
+			continue
+		}
+		var invID, author, branch, filterKey string
+		if p.source != nil {
+			invID, author, branch, filterKey = p.source.InvocationID, p.source.Author, p.source.Branch, p.source.FilterKey
+		}
+		evt := event.NewResponseEvent(invID, author, &model.Response{
+			Object:  model.ObjectTypeToolResponse,
+			Done:    true,
+			Choices: []model.Choice{{Message: msg}},
+		})
+		evt.Branch, evt.FilterKey = branch, filterKey
+		if err := rs.sessions.AppendEvent(ctx, t.sess, evt); err != nil {
+			return cleared, err
+		}
+		cleared++
+	}
+	return cleared, nil
 }
 
 // Reject 拒绝一个等待审批的工具调用，把 reason 作为调用结果告诉模型，其余同 Approve。
