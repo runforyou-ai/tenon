@@ -219,7 +219,7 @@ return (
 ```
 
 - 首次加载无数据时 `busy` 为 `false`，页面照常展示骨架屏；切换 `changeKey` 且仍在拉数时暂留旧画面。
-- 全栏筛选刷新时把 `busy` 直接交给 [`PaneBody`](layout.md#panes) 的 `loading` 属性；[`ResourcePage`](resources.md#admin) 的 `useResourceList`、`ActivityLog`、`QueuePanel`、`SchedulePanel` 均内置该局部过渡；`FrameLayout` 与 `WorkspaceShell` 切页默认瞬切，导航阻塞持续超过整页覆层延迟（`ROUTE_LOADING_DELAY_MS`，默认 `350` 毫秒，高于 `preloadQueries` 默认等待上限）或用户主动刷新多标签时显示整页轻磨砂覆层；进入页面时的首次加载用路由 `loader` 预取消除，见[切换页面前预取](client-react.md#preload)。
+- 全栏筛选刷新时把 `busy` 直接交给 [`PaneBody`](layout.md#panes) 的 `loading` 属性；[`ResourcePage`](resources.md#admin) 的 `useResourceList`、`ActivityLog`、`QueuePanel`、`SchedulePanel` 均内置该局部过渡；`FrameLayout` 与 `WorkspaceShell` 切页默认瞬切，导航阻塞持续超过整页覆层延迟（`ROUTE_LOADING_DELAY_MS`，默认 `350` 毫秒，高于 `preloadQueries` 默认等待上限）时显示整页轻磨砂覆层；进入页面时的首次加载用路由 `loader` 预取消除，见[切换页面前预取](client-react.md#preload)。
 - 可按需通过 `{ delayMs, minMs }` 调整延迟与最短停留时长；用户开启系统减少动态效果时覆层过渡动画自动关闭。
 
 <a id="forms"></a>
@@ -281,7 +281,6 @@ void navigate({ to: "/articles" })
 ```
 
 - 默认用浏览器的确认框，`useUnsavedChanges(dirty, { confirm: () => confirm({ title: "放弃修改？" }) })` 换成[确认对话框](#feedback)。
-- 页面在[多标签](layout.md#tabs-unsaved)中时，切换标签不询问，关闭、刷新标签时才询问。
 
 <a id="autosave"></a>
 ### 用 `createAutoSaver` 自动保存
@@ -289,7 +288,7 @@ void navigate({ to: "/articles" })
 设置类页面可以在修改后自动保存。`SettingsForm` 的 `autoSave` 已经做好，见[设置页面](resources.md#settings)；自己写时用 `createAutoSaver(initial, { save, validate, delay })`：
 
 - 值的变化交给 `change`，停下 `delay`（默认 600 毫秒）后保存；`validate` 返回 `false`、与上次保存成功的值相同时不保存。
-- effect 激活时调用 `resume`，清理时调用 `stop`（立即保存等待中的变化）：`StrictMode` 和隐藏的标签都会先清理再激活。
+- effect 激活时调用 `resume`，清理时调用 `stop`（立即保存等待中的变化）：`StrictMode` 下会先清理再激活。
 - `status()` 和 `subscribe` 给出 `pending`、`saving`、`saved`、`error`，界面据此显示“已保存”。
 
 <a id="text-trigger"></a>

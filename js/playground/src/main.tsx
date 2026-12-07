@@ -178,7 +178,6 @@ function FrameShellLayout({
   return (
     <FrameLayout
       title="Acme"
-      tabs
       actions={
         <>
           <Select

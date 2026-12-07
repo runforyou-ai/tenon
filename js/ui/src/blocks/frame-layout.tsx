@@ -1,6 +1,5 @@
 // FrameLayout：顶栏加侧栏菜单的布局，信息密集，适合表格和表单多的后台，例如运营后台、商家后台、内部系统。
-// 顶栏占满整行：左边是收起侧栏的按钮和标志，中间是多标签（开启时），
-// 右边是操作和用户菜单；
+// 顶栏占满整行：左边是收起侧栏的按钮和标志，右边是操作和用户菜单；
 // 侧栏在顶栏下面，顶部是页面搜索，下面是导航模型（按权限过滤的菜单），可以收起为只有图标的窄栏。
 // 窄屏时侧栏是顶栏下面的抽屉。顶栏和侧栏的尺寸是这个布局自己的，控件和内边距的密度随主题的预设。
 // 每个页面都有的内容是 FrameLayout 的参数；某个页面才有的内容由页面用 Fill 放进插槽（actions、aside、footer）。
@@ -18,7 +17,6 @@ import {
   Menu,
   NavLink,
   ScrollArea,
-  Switch,
   ThemeIcon,
   Tooltip,
   UnstyledButton,
@@ -27,22 +25,18 @@ import {
 import { useOs } from "@mantine/hooks"
 import { Spotlight, type SpotlightActionData, spotlight } from "@mantine/spotlight"
 import {
-  IconBrowser,
   IconChevronRight,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconSearch,
 } from "@tabler/icons-react"
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react"
 import { SessionBoundary } from "../app/app"
 import { formatDocumentTitle, useDocumentTitle, usePageTitle } from "../app/document-title"
-import { Fill, Slot, useFullBleed, useLayoutState, useNarrow, useNavigation, useSlotFilled } from "../app/layout"
+import { Slot, useFullBleed, useLayoutState, useNarrow, useNavigation, useSlotFilled } from "../app/layout"
 import type { MenuItem } from "../app/menu"
 import { useAppBadge } from "../app/pwa"
-import { ContentTransitionProvider, PageProgress } from "../app/tabs/progress"
-import { TabBar } from "../app/tabs/tab-bar"
-import { TabsOutlet, type TabsOutletProps } from "../app/tabs/tabs"
 import { NewVersionNotice } from "../app/version-notice"
 import { NavLinkLink } from "../components/links"
 import { LoadingOverlay, ROUTE_LOADING_DELAY_MS, useDelayedLoading } from "../components/loading"
@@ -68,11 +62,9 @@ export interface FrameLayoutProps {
   actions?: ReactNode
   /** 侧栏顶部的页面搜索（Ctrl+K 或 / 打开），默认开启；false 时不显示。 */
   search?: boolean
-  /** 开启多标签：true 或者 TabsOutlet 的选项。用户可以在 UserMenu 中关掉，窄屏时不显示标签栏。 */
-  tabs?: boolean | TabsOutletProps
   /** 内容区的最大宽度，例如 1200；默认铺满。staticData.fullBleed 的页面不受它限制。 */
   maxWidth?: number
-  /** 浏览器标签的标题是“页面 - 产品名称”，默认开启：页面是当前标签的标题（开启多标签时）或路由的 staticData.title。
+  /** 浏览器标签的标题是“页面 - 产品名称”，默认开启：页面是路由的 staticData.title。
    * false 时不设置，标题由应用自己管理。
    */
   documentTitle?: boolean
@@ -96,7 +88,6 @@ export function FrameLayout({
   user,
   actions,
   search = true,
-  tabs,
   maxWidth,
   documentTitle = true,
   titleBadge,
@@ -112,12 +103,10 @@ export function FrameLayout({
   const fullBleed = useFullBleed()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const routerPending = useRouterState({ select: (s) => s.status === "pending" })
-  const tabsOn = Boolean(tabs) && state.tabs
-  const pageTitle = usePageTitle(tabsOn)
+  const pageTitle = usePageTitle()
   const docTitle = formatDocumentTitle(pageTitle, title, titleBadge)
   useDocumentTitle(documentTitle ? docTitle : undefined)
   useAppBadge(titleBadge)
-  const showTabBar = tabsOn && !narrow
 
   // 窄屏时打开页面或切回宽屏后收起导航抽屉。
   const closeNav = () => setState({ navOpen: false })
@@ -126,42 +115,8 @@ export function FrameLayout({
     if (state.navOpen) setState({ navOpen: false })
   }, [pathname, narrow])
 
-  // 路由切页默认瞬切；导航阻塞持续超过整页覆层延迟阈值（高于 preloadQueries 默认等待上限），或用户主动刷新标签时显示轻磨砂加载覆层。
-  const routeBusy = useDelayedLoading(routerPending, { delayMs: ROUTE_LOADING_DELAY_MS })
-  const [reloading, setReloading] = useState(false)
-  const reloadStartRef = useRef(0)
-  const reloadTimerRef = useRef<number | undefined>(undefined)
-  useEffect(
-    () => () => {
-      if (reloadTimerRef.current !== undefined) window.clearTimeout(reloadTimerRef.current)
-    },
-    [],
-  )
-  const transition = useMemo(
-    () => ({
-      async out() {
-        if (reloadTimerRef.current !== undefined) {
-          window.clearTimeout(reloadTimerRef.current)
-          reloadTimerRef.current = undefined
-        }
-        reloadStartRef.current = Date.now()
-        setReloading(true)
-      },
-      in() {
-        const remain = 200 - (Date.now() - reloadStartRef.current)
-        if (remain <= 0) {
-          setReloading(false)
-          return
-        }
-        reloadTimerRef.current = window.setTimeout(() => {
-          reloadTimerRef.current = undefined
-          setReloading(false)
-        }, remain)
-      },
-    }),
-    [],
-  )
-  const busy = routeBusy || reloading
+  // 路由切页默认瞬切；导航阻塞持续超过整页覆层延迟阈值（高于 preloadQueries 默认等待上限）时显示轻磨砂加载覆层。
+  const busy = useDelayedLoading(routerPending, { delayMs: ROUTE_LOADING_DELAY_MS })
 
   const vars = { "--tn-header-height": `${headerHeight}px` } as CSSProperties
   const collapseLabel = collapsed ? t("tenon.frame.expand_sidebar") : t("tenon.frame.collapse_sidebar")
@@ -180,12 +135,7 @@ export function FrameLayout({
     >
       <AppShell.Header className="tn-header">
         <div className="tn-header-inner">
-          {/* 有标签栏时，标签栏从侧栏展开时的边线往右 6px 开始（选中的第一个标签向左外翻的圆弧正好落在边线上）；收起侧栏时标签不动。
-              名称长、放不下时这一块变宽，标签栏跟在名称后面（间隔 16px），不会盖住名称。 */}
-          <div
-            className="tn-header-start"
-            style={showTabBar ? { minWidth: `calc(${navbarWidth + 6}px - var(--mantine-spacing-md))` } : undefined}
-          >
+          <div className="tn-header-start">
             <Burger
               hiddenFrom="sm"
               size="sm"
@@ -210,22 +160,11 @@ export function FrameLayout({
               {title && <span className="tn-brand-title">{title}</span>}
             </Link>
           </div>
-          {showTabBar ? (
-            <ContentTransitionProvider value={transition}>
-              <TabBar />
-            </ContentTransitionProvider>
-          ) : (
-            <Box style={{ flex: 1 }} />
-          )}
+          <Box style={{ flex: 1 }} />
           <Group gap="xs" wrap="nowrap" className="tn-header-end">
             <Slot name="actions" />
             {actions}
             {user}
-            {tabs && (
-              <Fill name="user-menu">
-                <TabsSwitch />
-              </Fill>
-            )}
           </Group>
         </div>
       </AppShell.Header>
@@ -288,11 +227,7 @@ export function FrameLayout({
           >
             {/* 身份变化时只重新挂载页面，布局和 HTML 文档保持不变。 */}
             <SessionBoundary>
-              {tabsOn ? (
-                <TabsOutlet home transitioning={busy} {...(typeof tabs === "object" ? tabs : {})} />
-              ) : (
-                <Outlet />
-              )}
+              <Outlet />
             </SessionBoundary>
           </Box>
           <LoadingOverlay visible={busy} sticky />
@@ -300,7 +235,6 @@ export function FrameLayout({
         <Slot name="footer" />
       </AppShell.Main>
       {search && <PageSearch />}
-      <PageProgress />
       <NewVersionNotice />
     </AppShell>
   )
@@ -520,25 +454,5 @@ function CollapsedItem({ item, active }: { item: MenuItem; active: string[] }): 
         {icon}
       </Link>
     </Tooltip>
-  )
-}
-
-/** 多标签的开关，按账号保存。窄屏时不显示标签栏，也不显示开关。 */
-function TabsSwitch(): ReactNode {
-  const [layout, setLayout] = useLayoutState()
-  const t = useText()
-  return (
-    <Box visibleFrom="sm" className="tn-menu-section tn-menu-toggles">
-      <UnstyledButton
-        className="tn-menu-toggle"
-        role="switch"
-        aria-checked={layout.tabs}
-        onClick={() => setLayout({ tabs: !layout.tabs })}
-      >
-        <IconBrowser size={18} stroke={1.5} />
-        <span>{t("tenon.frame.tabs")}</span>
-        <Switch size="xs" checked={layout.tabs} readOnly tabIndex={-1} aria-hidden style={{ pointerEvents: "none" }} />
-      </UnstyledButton>
-    </Box>
   )
 }

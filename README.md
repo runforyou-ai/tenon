@@ -241,7 +241,7 @@ flowchart LR
 
 | 类别 | 组件 | 样子 |
 | --- | --- | --- |
-| 后台布局 | `FrameLayout` | 满宽的顶栏加左侧侧栏菜单，可开多标签，信息密集 |
+| 后台布局 | `FrameLayout` | 满宽的顶栏加左侧侧栏菜单，信息密集 |
 | | `WorkspaceShell` | 桌面左轨图标栏加二级导航，平板抽屉收纳二级导航，手机切为底部导航与「我的/更多」 |
 | 官网与文档 | `SiteLayout`、`DocsLayout` | 吸顶页头、导航、页脚；文档三栏 |
 | 登录页 | `CenteredAuthLayout`、`SplitAuthLayout` | 居中卡片；左右分栏。与布局任意搭配，表单 `LoginForm` 与样式分开 |

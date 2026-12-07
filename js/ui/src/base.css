@@ -50,7 +50,6 @@
   --tn-border-hover: var(--mantine-color-gray-4);
   --tn-hover: var(--mantine-color-gray-1);
   --tn-hover-strong: var(--mantine-color-gray-2);
-  --tn-tab-hover: var(--mantine-color-gray-2);
   --tn-ws-hover: var(--mantine-color-gray-1);
   --tn-menu-hover: var(--mantine-color-gray-1);
   --tn-menu-divider: var(--mantine-color-gray-2);
@@ -95,7 +94,6 @@
   --tn-border-hover: var(--mantine-color-dark-3);
   --tn-hover: var(--mantine-color-dark-6);
   --tn-hover-strong: var(--mantine-color-dark-6);
-  --tn-tab-hover: var(--mantine-color-dark-5);
   --tn-ws-hover: var(--mantine-color-dark-5);
   --tn-menu-hover: var(--mantine-color-dark-4);
   --tn-menu-divider: var(--mantine-color-dark-4);
@@ -204,7 +202,7 @@ fieldset:disabled .tn-active:active {
 .tn-menu-section {
   padding: 4px;
 
-  /* 统一左侧图标槽宽为 18px，与主题、多标签、退出登录的图标对齐 */
+  /* 统一左侧图标槽宽为 18px，与主题、退出登录的图标对齐 */
   & .mantine-Menu-itemSection[data-position="left"] {
     width: 18px;
     flex-shrink: 0;
@@ -221,37 +219,10 @@ fieldset:disabled .tn-active:active {
   padding: 6px calc(4px + var(--mantine-spacing-sm));
 }
 
-.tn-menu-toggles {
-  padding-top: 0;
-}
-
-.tn-menu-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
-  width: 100%;
-  padding: calc(var(--mantine-spacing-xs) / 1.5) var(--mantine-spacing-sm);
-  border-radius: var(--mantine-radius-default);
-  font-size: var(--mantine-font-size-sm);
-
-  & > span {
-    flex: 1;
-  }
-
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--tn-menu-hover);
-    }
-  }
-}
-
-/* 各段之间一条横线；配色和下面的多标签开关算一段（开关在窄屏时隐藏，横线只画在每段的上边）。 */
+/* 各段之间一条横线，画在每段的上边。 */
 .tn-menu-section + .tn-menu-section,
-.tn-menu-section + .tn-schemes {
-  border-top: 1px solid var(--tn-menu-divider);
-}
-
-.tn-schemes + .tn-menu-section:not(.tn-menu-toggles) {
+.tn-menu-section + .tn-schemes,
+.tn-schemes + .tn-menu-section {
   border-top: 1px solid var(--tn-menu-divider);
 }
 

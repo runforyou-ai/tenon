@@ -136,7 +136,7 @@ type Deploy struct {
 
 // Layouts 是前端可选的布局：
 //   - rail：工作区自适应壳层（WorkspaceShell），首页在需要登录的布局路由 _app 之下；
-//   - frame：顶栏加侧栏菜单、带多标签（FrameLayout），首页同样在 _app 之下；
+//   - frame：顶栏加侧栏菜单（FrameLayout），首页同样在 _app 之下；
 //   - site：官网和内容站（SiteLayout），首页是公开的落地页占位。
 var Layouts = []string{"rail", "frame", "site"}
 

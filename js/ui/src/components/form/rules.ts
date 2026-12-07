@@ -3,8 +3,7 @@
 
 import { useBlocker } from "@tanstack/react-router"
 import { describeError, type ErrorInfo, fieldErrors, type Schema, type ValidateOptions, validate } from "@tenon/client"
-import { useCallback, useContext, useEffect, useMemo, useRef } from "react"
-import { TabPaneContext } from "../../app/tabs/context"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import { text } from "../../i18n/i18n"
 
 /** 校验的选项：生成的 components、messages，以及提示的语言。 */
@@ -94,9 +93,6 @@ export interface UnsavedChanges {
  * 有未保存的修改（dirty 为 true）时：在应用内离开页面前询问，刷新或关闭浏览器时由浏览器提示。
  * dirty 来自表单，例如 @mantine/form 的 form.isDirty()。
  *
- * 页面在标签中时（见 TabsOutlet），切换标签会保留页面状态并登记该标签有未保存的修改，
- * 在关闭、刷新这个标签，以及 confirmDiscard（退出登录、切换租户）时询问。
- *
  *   const unsaved = useUnsavedChanges(form.isDirty())
  *   onSuccess: () => { unsaved.release(); navigate({ to: "/articles" }) }
  */
@@ -106,25 +102,18 @@ export function useUnsavedChanges(dirty: boolean, options: UnsavedChangesOptions
   useEffect(() => {
     if (dirty) state.current.released = false
   }, [dirty])
-  const pane = useContext(TabPaneContext)
-  const setTabDirty = pane?.setDirty
-  useEffect(() => {
-    setTabDirty?.(dirty)
-  }, [setTabDirty, dirty])
   const ask = options.confirm ?? (() => window.confirm(options.message ?? text("tenon.unsaved.leave")))
   useBlocker({
     shouldBlockFn: async ({ current, next }) => {
-      if (pane || !state.current.dirty || state.current.released) return false
+      if (!state.current.dirty || state.current.released) return false
       if (options.ignoreSearch && current.pathname === next.pathname) return false
       return !(await ask())
     },
-    enableBeforeUnload: () => !pane && state.current.dirty && !state.current.released,
+    enableBeforeUnload: () => state.current.dirty && !state.current.released,
   })
   const release = useCallback(() => {
     state.current.released = true
-    setTabDirty?.(false)
-  }, [setTabDirty])
-  // 返回同一个对象：调用方常在 useEffect 的清理中 release（卸载时释放），对象每次都变的话，
-  // 每次重新渲染都会 release，标签上“有未保存的修改”的标记随之丢失，关闭标签时不再询问。
+  }, [])
+  // 返回稳定引用的对象，避免作为 useEffect 依赖时在每次重渲染后重复执行清理。
   return useMemo(() => ({ release }), [release])
 }

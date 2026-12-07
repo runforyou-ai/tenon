@@ -2,7 +2,6 @@
 
 import { useEffect } from "react"
 import { useBreadcrumbs } from "./app"
-import { useActiveTab } from "./tabs-bridge"
 
 /**
  * 浏览器标签的标题：有页面标题时是“页面 - 应用”，例如“文章 - 博客后台”；页面标题与应用名相同、
@@ -54,14 +53,8 @@ export function useFavicon(href: string | undefined): void {
   }, [href])
 }
 
-/**
- * 当前页面的标题。tabs 为 true（布局开启了多标签）时是当前标签的标题，页面用 useTabTitle 设置的标题优先，
- * 例如“文章：你好”；否则是路由 staticData.title 中最里面的一个，与面包屑的最后一项相同。
- */
-export function usePageTitle(tabs: boolean): string | undefined {
+/** 当前页面的标题：路由 staticData.title 中最里面的一个，与面包屑的最后一项相同。 */
+export function usePageTitle(): string | undefined {
   const crumbs = useBreadcrumbs()
-  const active = useActiveTab()
-  // 没有标题的标签显示地址，这时用面包屑。
-  if (tabs && active && active.title !== active.href) return active.title
   return crumbs[crumbs.length - 1]?.title
 }

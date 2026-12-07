@@ -136,7 +136,7 @@ go tool tenon add frontend admin --layout frame
 
 | 选项 | 可选值 | 默认 |
 | --- | --- | --- |
-| `--layout` | `rail`（双栏导航）、`frame`（顶栏加侧栏菜单、多标签）、`site`（官网和内容站） | `rail` |
+| `--layout` | `rail`（双栏导航）、`frame`（顶栏加侧栏菜单）、`site`（官网和内容站） | `rail` |
 | `--login` | `centered`、`split`、`none`（没有登录页，页面都公开） | `rail`、`frame` 是 `centered`，`site` 是 `none` |
 | `--preset` | `compact`、`comfortable`、`spacious` | `frame` 是 `compact`，`rail` 是 `comfortable`，`site` 是 `spacious` |
 | `--render` | `csr`（只在浏览器中渲染）、`ssr`（服务端渲染） | `rail`、`frame` 是 `csr`，`site` 是 `ssr` |

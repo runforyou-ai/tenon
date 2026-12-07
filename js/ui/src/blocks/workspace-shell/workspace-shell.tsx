@@ -54,7 +54,7 @@ export function WorkspaceShell({
 }: WorkspaceShellProps): ReactNode {
   const { menu, active } = useNavigation()
   const matches = useMatches()
-  const pageTitle = usePageTitle(false)
+  const pageTitle = usePageTitle()
   const docTitle = formatDocumentTitle(pageTitle, title, titleBadge)
   useDocumentTitle(documentTitle ? docTitle : undefined)
   useAppBadge(titleBadge)
