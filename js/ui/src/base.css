@@ -1489,6 +1489,27 @@ fieldset:disabled .tn-active:active {
   gap: 8px;
 }
 
+.tn-context-menu-option-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.tn-context-menu-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tn-context-menu-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tn-context-menu-shortcut {
   margin-left: 16px;
   font-family: var(--mantine-font-family-monospace);

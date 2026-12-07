@@ -835,7 +835,18 @@ function ActionRowRenderer({
   )
 }
 
-/** 勾选菜单项渲染器：在连续勾选（closeOnClick=false）期间即时反馈勾选态。 */
+/** 渲染单选/复选菜单项的主体内容：带图标时并排展示图标与文字，保留 Mantine 左侧勾选指示器。 */
+function renderOptionContent(label: string, icon?: ReactNode): ReactNode {
+  if (!icon) return label
+  return (
+    <span className="tn-context-menu-option-content">
+      <span className="tn-context-menu-option-icon">{icon}</span>
+      <span className="tn-context-menu-option-label">{label}</span>
+    </span>
+  )
+}
+
+/** 勾选菜单项渲染器：在连续勾选（closeOnClick=false）期间即时反馈勾选态，并随外部 checked 同步。 */
 function CheckboxItemRenderer({
   entry,
   isMac,
@@ -846,6 +857,9 @@ function CheckboxItemRenderer({
   close: () => void
 }): ReactNode {
   const [checked, setChecked] = useState(entry.checked)
+  useEffect(() => {
+    setChecked(entry.checked)
+  }, [entry.checked])
   return (
     <Menu.CheckboxItem
       checked={checked}
@@ -858,12 +872,12 @@ function CheckboxItemRenderer({
         if (entry.closeOnClick) close()
       }}
     >
-      {entry.label}
+      {renderOptionContent(entry.label, entry.icon)}
     </Menu.CheckboxItem>
   )
 }
 
-/** 单选分组渲染器：支持连续切换而不关闭菜单时的即时选中反馈。 */
+/** 单选分组渲染器：支持连续切换而不关闭菜单时的即时选中反馈，并渲染选项图标与同步外部 value。 */
 function RadioGroupRenderer({
   entry,
   isMac,
@@ -874,6 +888,9 @@ function RadioGroupRenderer({
   close: () => void
 }): ReactNode {
   const [value, setValue] = useState(entry.value)
+  useEffect(() => {
+    setValue(entry.value)
+  }, [entry.value])
   return (
     <>
       {entry.label && <Menu.Label>{entry.label}</Menu.Label>}
@@ -893,7 +910,7 @@ function RadioGroupRenderer({
             closeMenuOnClick={entry.closeOnClick ?? true}
             rightSection={renderShortcut(opt.shortcut, isMac)}
           >
-            {opt.label}
+            {renderOptionContent(opt.label, opt.icon)}
           </Menu.RadioItem>
         ))}
       </Menu.RadioGroup>
