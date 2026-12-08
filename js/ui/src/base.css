@@ -91,24 +91,24 @@
   --tn-shell: var(--mantine-color-dark-9);
   --tn-canvas: var(--mantine-color-dark-8);
   --tn-navbar: var(--mantine-color-dark-8);
-  --tn-secondary: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
+  --tn-secondary: color-mix(in srgb, var(--tn-canvas) 62%, var(--tn-surface));
   --tn-surface: var(--mantine-color-dark-7);
   --tn-surface-elevated: var(--mantine-color-dark-6);
-  --tn-border: var(--mantine-color-dark-5);
-  --tn-border-strong: var(--mantine-color-dark-4);
-  --tn-border-muted: var(--mantine-color-dark-4);
-  --tn-border-hover: var(--mantine-color-dark-3);
-  --tn-hover: var(--mantine-color-dark-6);
-  --tn-hover-strong: var(--mantine-color-dark-6);
-  --tn-ws-hover: var(--mantine-color-dark-5);
-  --tn-menu-hover: var(--mantine-color-dark-4);
-  --tn-menu-divider: var(--mantine-color-dark-4);
+  --tn-border: color-mix(in srgb, var(--tn-text) 9%, transparent);
+  --tn-border-strong: color-mix(in srgb, var(--tn-text) 15%, transparent);
+  --tn-border-muted: color-mix(in srgb, var(--tn-text) 14%, transparent);
+  --tn-border-hover: color-mix(in srgb, var(--tn-text) 24%, transparent);
+  --tn-hover: color-mix(in srgb, var(--tn-text) 5%, transparent);
+  --tn-hover-strong: color-mix(in srgb, var(--tn-text) 9%, transparent);
+  --tn-ws-hover: color-mix(in srgb, var(--tn-text) 7%, transparent);
+  --tn-menu-hover: color-mix(in srgb, var(--tn-text) 7%, transparent);
+  --tn-menu-divider: color-mix(in srgb, var(--tn-text) 9%, transparent);
   --tn-text: var(--mantine-color-dark-0);
   --tn-text-secondary: var(--mantine-color-dark-1);
   --tn-muted: var(--mantine-color-dark-2);
   --tn-subtle: var(--mantine-color-dark-3);
   --tn-active-bg: color-mix(in srgb, var(--mantine-color-brand-5) 16%, transparent);
-  --tn-active-text: var(--mantine-color-brand-2);
+  --tn-active-text: var(--mantine-color-brand-3);
   --tn-header-blur: color-mix(in srgb, var(--tn-canvas) 76%, transparent);
 }
 

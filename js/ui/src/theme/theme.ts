@@ -195,7 +195,7 @@ const dark: MantineColorsTuple = [
   "#d6d9df",
   "#b4b9c3",
   "#8b919e",
-  "#5f6572",
+  "#6e7585",
   "#383c46",
   "#2c3039",
   "#23262e",
@@ -209,7 +209,7 @@ const warmDark: MantineColorsTuple = [
   "#d9d7d1",
   "#b6b3ab",
   "#8f8c84",
-  "#66635c",
+  "#76726a",
   "#3e3c37",
   "#31302c",
   "#272623",
@@ -268,16 +268,29 @@ const controlHeights: Record<Preset, string> = {
   spacious: scaledControlHeight(42),
 }
 
-/** uiCssVariablesResolver 注入当前预设的控件基准高度、亮色语义文字对比度以及 soft 表面阶梯变量。 */
+/** uiCssVariablesResolver 注入当前预设的控件基准高度、亮暗语义色对比度与 soft 表面阶梯变量。 */
 export const uiCssVariablesResolver: CSSVariablesResolver = (theme) => {
   const m = layoutMetrics(theme)
   const light: Record<string, string> = {
     "--mantine-color-yellow-light": "color-mix(in srgb, var(--mantine-color-yellow-4) 22%, transparent)",
     "--mantine-color-yellow-light-hover": "color-mix(in srgb, var(--mantine-color-yellow-4) 30%, transparent)",
   }
+  const darkVars: Record<string, string> = {
+    "--mantine-color-default-border": "var(--tn-border-strong)",
+    "--mantine-color-default-hover": "color-mix(in srgb, var(--tn-text) 8%, var(--tn-surface-elevated))",
+    "--mantine-color-brand-light": "color-mix(in srgb, var(--mantine-color-brand-5) 16%, transparent)",
+    "--mantine-color-brand-light-hover": "color-mix(in srgb, var(--mantine-color-brand-5) 24%, transparent)",
+    "--mantine-color-brand-light-color": "var(--mantine-color-brand-3)",
+    "--mantine-color-brand-text": "var(--mantine-color-brand-3)",
+    "--mantine-color-red-text": "var(--mantine-color-red-3)",
+  }
   for (const name of semanticStatusColors) {
     light[`--mantine-color-${name}-text`] = `var(--mantine-color-${name}-7)`
     light[`--mantine-color-${name}-light-color`] = `var(--mantine-color-${name}-7)`
+    darkVars[`--mantine-color-${name}-light`] = `color-mix(in srgb, var(--mantine-color-${name}-5) 16%, transparent)`
+    darkVars[`--mantine-color-${name}-light-hover`] =
+      `color-mix(in srgb, var(--mantine-color-${name}-5) 24%, transparent)`
+    darkVars[`--mantine-color-${name}-light-color`] = `var(--mantine-color-${name}-3)`
   }
   for (const name of brightTextColors) {
     light[`--mantine-color-${name}-text`] = `var(--mantine-color-${name}-9)`
@@ -304,7 +317,7 @@ export const uiCssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--tn-control-height": controlHeights[m.preset],
     },
     light,
-    dark: {},
+    dark: darkVars,
   }
 }
 
@@ -429,7 +442,7 @@ const compactDark: MantineColorsTuple = [
   "#d5d9e0",
   "#b0b7c3",
   "#8a93a3",
-  "#5f6878",
+  "#6e7788",
   "#3d4452",
   "#2c323d",
   "#232831",

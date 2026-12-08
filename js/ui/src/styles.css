@@ -314,7 +314,7 @@
 
   /* 当前页面所在的分组 */
   &[data-in-path] {
-    color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-brand-text);
     font-weight: 600;
   }
 
@@ -361,7 +361,7 @@
   }
 
   &[data-in-path] {
-    color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-brand-text);
   }
 
   &[data-active],
@@ -985,13 +985,9 @@ html:has(.tn-ws-shell) body {
   }
 
   &[aria-current] {
-    color: var(--mantine-primary-color-filled);
+    color: var(--mantine-color-brand-text);
     font-weight: 600;
   }
-}
-
-[data-mantine-color-scheme="dark"] .tn-ws-mobile-tab[aria-current] {
-  color: var(--mantine-primary-color-light-color);
 }
 
 .tn-ws-mobile-tab-icon {
