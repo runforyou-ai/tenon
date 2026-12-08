@@ -303,6 +303,8 @@ export const uiCssVariablesResolver: CSSVariablesResolver = (theme) => {
     light["--tn-secondary"] = "color-mix(in srgb, var(--tn-navbar) 76%, var(--tn-surface))"
     light["--tn-surface"] = "var(--mantine-color-gray-0)"
     light["--tn-surface-elevated"] = m.neutral === "warm" ? "#fdfcf9" : "#fcfcfd"
+    light["--tn-input-filled-bg"] = "var(--tn-surface-elevated)"
+    light["--tn-input-filled-bd"] = "var(--tn-border-strong)"
     light["--tn-ws-hover"] = "color-mix(in srgb, var(--tn-text) 7%, transparent)"
     light["--tn-active-bg"] = "color-mix(in srgb, var(--mantine-color-brand-5) 9%, var(--tn-surface))"
     light["--tn-header-blur"] = "color-mix(in srgb, var(--tn-surface) 84%, transparent)"

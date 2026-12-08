@@ -94,6 +94,7 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(baseCss).toContain("--tn-surface-elevated:")
     expect(baseCss).toContain('[data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="default"]')
     expect(baseCss).toContain("--input-bg: var(--tn-surface-elevated);")
+    expect(baseCss).toContain("--input-bd: var(--tn-input-filled-bd, transparent);")
     expect(baseCss).toContain("background-color: var(--tn-surface-elevated);")
     expect(stylesCss).toContain("background: var(--tn-shell);")
     expect(stylesCss).toContain("background: var(--tn-secondary);")
