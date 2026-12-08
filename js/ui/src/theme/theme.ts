@@ -330,26 +330,26 @@ const compactDark: MantineColorsTuple = [
   "#0f1115",
 ]
 
-// 工作台与后台共用的字号与行高标尺：密度与可读性正交，以 14px 为界面主字、15px 为阅读正文、12px 为全站下限，
+// 工作台与后台共用的字号与行高标尺：密度与可读性正交，以 14.5px 为界面主字、16px 为阅读正文、13px 为全站下限，
 // 全部随 --tn-font-scale 与浏览器根字号缩放。
 const uiFontSizes = {
-  xs: scaledFontSize(12),
-  sm: scaledFontSize(14),
-  md: scaledFontSize(15),
+  xs: scaledFontSize(13),
+  sm: scaledFontSize(14.5),
+  md: scaledFontSize(16),
   lg: scaledFontSize(18),
-  xl: scaledFontSize(20),
+  xl: scaledFontSize(21),
 }
 const uiLineHeights = { xs: "1.4", sm: "1.45", md: "1.55", lg: "1.6", xl: "1.65" }
 const uiHeadings = {
   sizes: {
     h1: { fontSize: scaledFontSize(26), lineHeight: "1.3" },
-    h2: { fontSize: scaledFontSize(20), lineHeight: "1.35" },
-    h3: { fontSize: scaledFontSize(17), lineHeight: "1.4" },
-    h4: { fontSize: scaledFontSize(15), lineHeight: "1.45" },
+    h2: { fontSize: scaledFontSize(21), lineHeight: "1.35" },
+    h3: { fontSize: scaledFontSize(18), lineHeight: "1.4" },
+    h4: { fontSize: scaledFontSize(16), lineHeight: "1.45" },
   },
 }
 
-/** compact 预设：紧凑空间密度，适合表格和表单多的后台。正文 15px、界面主字 14px、控件基准 34px 高。 */
+/** compact 预设：紧凑空间密度，适合表格和表单多的后台。正文 16px、界面主字 14.5px、控件基准 34px 高。 */
 const compact: MantineThemeOverride = mergeThemeOverrides(
   base({ preset: "compact", contentPadding: "md", controlSize: "sm" }),
   createTheme({
@@ -363,7 +363,7 @@ const compact: MantineThemeOverride = mergeThemeOverrides(
   }),
 )
 
-/** comfortable 预设：舒展留白与柔和圆角，适合控制台与多栏工作台。正文 15px、界面主字 14px、控件基准 36px 高。 */
+/** comfortable 预设：舒展留白与柔和圆角，适合控制台与多栏工作台。正文 16px、界面主字 14.5px、控件基准 36px 高。 */
 const comfortable: MantineThemeOverride = mergeThemeOverrides(
   base({ preset: "comfortable", contentPadding: "lg", controlSize: "sm" }),
   createTheme({

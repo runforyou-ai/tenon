@@ -1,5 +1,5 @@
 // 侧栏属性检查器（Inspector）：用于详情侧栏展示与就地编辑对象属性。
-// 容器挂上 data-tn-density="inspector"，内部输入控件基准高度为 30px（随 --tn-font-scale 温和增长）与 sm（14px）字号，
+// 容器挂上 data-tn-density="inspector"，内部输入控件基准高度为 30px（随 --tn-font-scale 温和增长）与 sm（14.5px）字号，
 // 与相邻纯文本值保持一致的字号和基线，切换阅读态与编辑态无字号跳动。
 
 import { Box, Collapse, Group, Stack, Text, UnstyledButton } from "@mantine/core"
@@ -10,7 +10,7 @@ import { useOverflowTooltip } from "./overflow-tooltip"
 
 /** Inspector 的选项。 */
 export interface InspectorProps {
-  /** 左侧字段名列宽（像素），默认 84，写入 --tn-inspector-label-width。 */
+  /** 左侧字段名列宽（像素），默认 90，写入 --tn-inspector-label-width。 */
   labelWidth?: number
   /** 是否自动为内部截断文本与超宽输入框提供悬停全文提示，默认 true。 */
   overflowTooltip?: boolean
@@ -46,7 +46,7 @@ export function Inspector({
 
 /** InspectorSection 的选项。 */
 export interface InspectorSectionProps {
-  /** 分区标题，以 sm（14px）加粗显示，与字段名（xs 12px）明确区分层级。 */
+  /** 分区标题，以 sm（14.5px）加粗显示，与字段名（xs 13px）明确区分层级。 */
   title: ReactNode
   /** 标题旁的计数徽标或辅助信息。 */
   extra?: ReactNode
@@ -128,7 +128,7 @@ export interface InspectorFieldProps {
   children: ReactNode
 }
 
-/** 检查器中的单个属性行：左侧固定宽度的字段名（xs 12px）与右侧自适应宽度的内容值或编辑控件（sm 14px）。 */
+/** 检查器中的单个属性行：左侧固定宽度的字段名（xs 13px）与右侧自适应宽度的内容值或编辑控件（sm 14.5px）。 */
 export function InspectorField({ label, align = "center", className, children }: InspectorFieldProps): ReactNode {
   return (
     <Group

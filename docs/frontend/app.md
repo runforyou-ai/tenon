@@ -119,14 +119,14 @@ export const theme = createUiTheme({ preset: "compact", primary: "blue-gray" })
 
 | 预设 | 样子 | 适合 |
 | --- | --- | --- |
-| `compact` | 正文 15px，界面主字 14px，控件基准 34px 高，圆角 4px | 表格和表单多的后台、内部系统 |
-| `comfortable` | 正文 15px，界面主字 14px，控件基准 36px 高，圆角 8px | 控制台、多栏工作台、用户中心 |
+| `compact` | 正文 16px，界面主字 14.5px，控件基准 34px 高，圆角 4px | 表格和表单多的后台、内部系统 |
+| `comfortable` | 正文 16px，界面主字 14.5px，控件基准 36px 高，圆角 8px | 控制台、多栏工作台、用户中心 |
 | `spacious` | 正文 16px，大标题随屏宽缩放，行距宽松 | 官网、文章、文档，见[官网与文档站](site.md) |
 
 - 一个前端只用一套预设；同一个项目的几个前端可以各用各的预设。
 - `tenon add frontend --preset` 选择预设，不写时 `frame` 布局是 `compact`，`rail` 是 `comfortable`，`site` 是 `spacious`。
-- `compact` 与 `comfortable` 空间密度与字号正交，共用三级字号标尺：`md`（15px，行高 1.55）用于阅读与输入正文，`sm`（14px，行高 1.45）用于界面主文字与表单控件，`xs`（12px，行高 1.4）用于次级信息与元数据（全站字号下限）。所有字号以 `rem` 乘以 `--tn-font-scale` 计算，只缩放文字与控件最小高度，不膨胀边距与栏宽。
-- 工具条和侧栏检查器等密集区域通过 `data-tn-density="dense"`（基准 32px 高）或 `data-tn-density="inspector"`（基准 30px 高）压低控件高度，同时保持 `sm`（14px）字号，与相邻文本值齐平。
+- `compact` 与 `comfortable` 空间密度与字号正交，共用三级字号标尺：`md`（16px，行高 1.55）用于阅读与输入正文，`sm`（14.5px，行高 1.45）用于界面主文字与表单控件，`xs`（13px，行高 1.4）用于次级信息与元数据（全站字号下限）。所有字号以 `rem` 乘以 `--tn-font-scale` 计算，只缩放文字与控件最小高度，不膨胀边距与栏宽。
+- 工具条和侧栏检查器等密集区域通过 `data-tn-density="dense"`（基准 32px 高）或 `data-tn-density="inspector"`（基准 30px 高）压低控件高度，同时保持 `sm`（14.5px）字号，与相邻文本值齐平。
 - 控件尺寸和内容内边距在主题的 `other.tenon` 中，用 `layoutMetrics(theme)` 读取。顶栏高度、侧栏宽度由布局决定。
 
 <a id="tokens"></a>

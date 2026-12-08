@@ -1265,7 +1265,7 @@ html:has(.tn-ws-shell) body {
 
 /*
  * 将控件高度与字号解耦：工具条（dense）基准 32px 控件，检查器（inspector）基准 30px 控件，
- * 两者均随 --tn-font-scale 温和增长，内部字号保持 sm（基准 14px），与相邻纯文本值一致。
+ * 两者均随 --tn-font-scale 温和增长，内部字号保持 sm（基准 14.5px），与相邻纯文本值一致。
  */
 [data-tn-density="dense"] {
   --tn-control-height: calc(32px + (var(--tn-font-scale, 1) - 1) * 16px);
@@ -1510,7 +1510,7 @@ html:has(.tn-ws-shell) body {
 
 .tn-inspector-field-label {
   flex: none;
-  width: var(--tn-inspector-label-width, 84px);
+  width: var(--tn-inspector-label-width, 90px);
 }
 
 .tn-inspector-field[data-align="start"] .tn-inspector-field-label {
