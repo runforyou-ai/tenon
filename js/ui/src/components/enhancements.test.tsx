@@ -97,8 +97,10 @@ describe("UI base enhancement components", () => {
     expect(table).toContain("示例")
 
     const vars = uiCssVariablesResolver(themes.comfortable as never)
-    expect(vars.light["--mantine-color-green-text"]).toBe("var(--mantine-color-green-9)")
-    expect(vars.light["--mantine-color-deep-orange-text"]).toBe("var(--mantine-color-deep-orange-9)")
+    expect(vars.light["--mantine-color-green-text"]).toBe("var(--mantine-color-green-7)")
+    expect(vars.light["--mantine-color-green-light-color"]).toBe("var(--mantine-color-green-7)")
+    expect(vars.light["--mantine-color-deep-orange-text"]).toBe("var(--mantine-color-deep-orange-7)")
+    expect(vars.light["--mantine-color-sky-blue-text"]).toBe("var(--mantine-color-sky-blue-9)")
 
     const lightIcon = renderToStaticMarkup(
       <UIProvider theme={themes.comfortable} env="test">

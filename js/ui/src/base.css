@@ -41,9 +41,12 @@
 :root {
   color-scheme: light;
   --tn-font-scale: 1;
+  --tn-shell: var(--mantine-color-gray-0);
   --tn-canvas: var(--mantine-color-gray-0);
   --tn-navbar: var(--mantine-color-gray-1);
+  --tn-secondary: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
   --tn-surface: var(--mantine-color-white);
+  --tn-surface-elevated: var(--mantine-color-white);
   --tn-border: var(--mantine-color-gray-2);
   --tn-border-strong: var(--mantine-color-gray-3);
   --tn-border-muted: var(--mantine-color-gray-4);
@@ -85,9 +88,12 @@
 [data-mantine-color-scheme="dark"] {
   color-scheme: dark;
   background-color: var(--tn-canvas);
+  --tn-shell: var(--mantine-color-dark-9);
   --tn-canvas: var(--mantine-color-dark-8);
   --tn-navbar: var(--mantine-color-dark-8);
+  --tn-secondary: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
   --tn-surface: var(--mantine-color-dark-7);
+  --tn-surface-elevated: var(--mantine-color-dark-6);
   --tn-border: var(--mantine-color-dark-5);
   --tn-border-strong: var(--mantine-color-dark-4);
   --tn-border-muted: var(--mantine-color-dark-4);
@@ -103,7 +109,7 @@
   --tn-subtle: var(--mantine-color-dark-3);
   --tn-active-bg: color-mix(in srgb, var(--mantine-color-brand-5) 16%, transparent);
   --tn-active-text: var(--mantine-color-brand-2);
-  --tn-header-blur: rgba(20, 22, 27, 0.72);
+  --tn-header-blur: color-mix(in srgb, var(--tn-canvas) 76%, transparent);
 }
 
 html,
@@ -152,8 +158,14 @@ fieldset:disabled .tn-active:active {
   border-radius: 50%;
 }
 
-/* 弹出层和下拉菜单宽度以视口宽度减 16px 为上限，与 Popover 的 8px shift 边距匹配。 */
+/* 亮色默认输入框沿用抬升面变量，在 soft 表面上温和抬起并避免纯白眩光。 */
+[data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="default"] {
+  --input-bg: var(--tn-surface-elevated);
+}
+
+/* 弹出层和下拉菜单使用抬升面背景，宽度以视口宽度减 16px 为上限，与 Popover 的 8px shift 边距匹配。 */
 :is(.mantine-Popover-dropdown, .mantine-Menu-dropdown) {
+  background-color: var(--tn-surface-elevated);
   max-width: calc(100vw - 16px);
 }
 
@@ -1302,7 +1314,7 @@ fieldset:disabled .tn-active:active {
 
 .mantine-SegmentedControl-indicator {
   border-radius: calc(var(--sc-radius, var(--mantine-radius-md)) - 2px);
-  background-color: var(--sc-color, var(--tn-surface));
+  background-color: var(--sc-color, var(--tn-surface-elevated));
   border: 1px solid color-mix(in srgb, var(--tn-border-strong) 45%, transparent);
   box-shadow:
     0 1px 2px color-mix(in srgb, var(--mantine-color-black) 6%, transparent),
@@ -1340,7 +1352,7 @@ fieldset:disabled .tn-active:active {
 
 .mantine-SegmentedControl-label[data-active]::before {
   border-radius: calc(var(--sc-radius, var(--mantine-radius-md)) - 2px);
-  background-color: var(--sc-color, var(--tn-surface));
+  background-color: var(--sc-color, var(--tn-surface-elevated));
 }
 
 [data-mantine-color-scheme="dark"] .mantine-SegmentedControl-label[data-active]::before {

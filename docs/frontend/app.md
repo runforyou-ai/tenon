@@ -135,7 +135,9 @@ export const theme = createUiTheme({ preset: "compact", primary: "blue-gray" })
 `createUiTheme` 的选项：
 
 - `preset`：样式预设，默认 `comfortable`。
-- `primary`：品牌色，默认 `blue-gray`。写颜色值，或者 `primaryColors` 中 26 种预设的名称（例如 `sky-blue`、`pale-indigo`）。色板由 `@mantine/colors-generator` 生成，很深的颜色（例如 `brown`）在按钮上会比输入的浅一些。
+- `primary`：品牌色，默认 `blue-gray`。写颜色值，或者 `primaryColors` 中 26 种预设的名称（例如 `sky-blue`、`pale-indigo`）。5 个语义状态色采用低眩光精调色板，其余颜色由 `@mantine/colors-generator` 生成。
+- `surface`：亮色表面风格，`crisp` 为通透纯白主面（默认），`soft` 为低眩光五级表面阶梯并同步覆盖 `--mantine-color-body`，适合长时盯屏的工作台与后台。
+- `neutral`：中性灰阶色温，`slate` 为略冷中性灰（默认），`warm` 为微暖纸感石色及配套深炭暗色，可减少蓝光刺激。
 - `radius`：基础圆角（像素），其他圆角按比例缩放。
 - `fontFamily`：字体，默认是系统字体。
 - `datetimeFormat`：日期时间的格式（dayjs 的写法），默认 `YYYY-MM-DD HH:mm`，`frame` 的模板用 `MM/DD HH:mm`。表格、操作记录、通知都用它，自己写的页面用 `useFormatDateTime()`：`useFormatDateTime()(order.created_at)` 得到 `11/03 10:12`。
