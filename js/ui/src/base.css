@@ -61,7 +61,7 @@
   --tn-active-text: var(--mantine-color-brand-7);
   --tn-header-blur: rgba(255, 255, 255, 0.78);
   --tn-pane-px: var(--mantine-spacing-md);
-  --tn-inspector-label-width: 84px;
+  --tn-inspector-label-width: 90px;
   --tn-safe-top: env(safe-area-inset-top, 0px);
   --tn-safe-bottom: env(safe-area-inset-bottom, 0px);
   --tn-safe-left: env(safe-area-inset-left, 0px);

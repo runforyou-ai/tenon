@@ -43,11 +43,11 @@ describe("主题组件默认配置", () => {
     const comfortableTheme = createUiTheme({ preset: "comfortable" })
     expect(compactTheme.fontSizes).toEqual(comfortableTheme.fontSizes)
     expect(compactTheme.fontSizes).toEqual({
-      xs: "calc(0.75rem * var(--tn-font-scale, 1))",
-      sm: "calc(0.875rem * var(--tn-font-scale, 1))",
-      md: "calc(0.9375rem * var(--tn-font-scale, 1))",
+      xs: "calc(0.8125rem * var(--tn-font-scale, 1))",
+      sm: "calc(0.90625rem * var(--tn-font-scale, 1))",
+      md: "calc(1rem * var(--tn-font-scale, 1))",
       lg: "calc(1.125rem * var(--tn-font-scale, 1))",
-      xl: "calc(1.25rem * var(--tn-font-scale, 1))",
+      xl: "calc(1.3125rem * var(--tn-font-scale, 1))",
     })
 
     for (const preset of PRESETS) {
