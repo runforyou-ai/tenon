@@ -98,4 +98,11 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(stylesCss).toContain("background: var(--tn-shell);")
     expect(stylesCss).toContain("background: var(--tn-secondary);")
   })
+
+  it("暗色模式边框与悬停使用前景半透明叠层，不与抬升面撞色", () => {
+    const darkBlock = baseCss.match(/\[data-mantine-color-scheme="dark"\]\s*\{[^}]*\}/)?.[0] ?? ""
+    expect(darkBlock).toContain("--tn-border: color-mix(in srgb, var(--tn-text) 9%, transparent);")
+    expect(darkBlock).toContain("--tn-hover: color-mix(in srgb, var(--tn-text) 5%, transparent);")
+    expect(darkBlock).toContain("--tn-hover-strong: color-mix(in srgb, var(--tn-text) 9%, transparent);")
+  })
 })

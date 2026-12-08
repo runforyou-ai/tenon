@@ -117,6 +117,27 @@ describe("主题组件默认配置", () => {
       expect(contrastRatio(tuple[7], warmSurface)).toBeGreaterThanOrEqual(5.0)
       expect(resolved.light[`--mantine-color-${name}-text`]).toBe(`var(--mantine-color-${name}-7)`)
       expect(resolved.light[`--mantine-color-${name}-light-color`]).toBe(`var(--mantine-color-${name}-7)`)
+      expect(resolved.dark[`--mantine-color-${name}-light`]).toBe(
+        `color-mix(in srgb, var(--mantine-color-${name}-5) 16%, transparent)`,
+      )
+      expect(resolved.dark[`--mantine-color-${name}-light-color`]).toBe(`var(--mantine-color-${name}-3)`)
     }
+  })
+
+  it("暗色模式校准品牌与语义文字色、半透明浅底与弱文字对比度", () => {
+    const warmTheme = createUiTheme({ preset: "comfortable", primary: "#6b4c8c", surface: "soft", neutral: "warm" })
+    const resolved = uiCssVariablesResolver(warmTheme as never)
+    const darkSurface = warmTheme.colors?.dark?.[7] ?? "#1f1e1b"
+    const darkSubtle = warmTheme.colors?.dark?.[3] ?? "#76726a"
+    const brandText = warmTheme.colors?.brand?.[3] ?? "#b19bc8"
+
+    expect(contrastRatio(darkSubtle, darkSurface)).toBeGreaterThanOrEqual(3.4)
+    expect(contrastRatio(brandText, darkSurface)).toBeGreaterThanOrEqual(5.5)
+    expect(resolved.dark["--mantine-color-brand-text"]).toBe("var(--mantine-color-brand-3)")
+    expect(resolved.dark["--mantine-color-brand-light-color"]).toBe("var(--mantine-color-brand-3)")
+    expect(resolved.dark["--mantine-color-brand-light"]).toBe(
+      "color-mix(in srgb, var(--mantine-color-brand-5) 16%, transparent)",
+    )
+    expect(resolved.dark["--mantine-color-default-border"]).toBe("var(--tn-border-strong)")
   })
 })
