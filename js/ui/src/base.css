@@ -158,9 +158,27 @@ fieldset:disabled .tn-active:active {
   border-radius: 50%;
 }
 
-/* 亮色默认输入框沿用抬升面变量，在 soft 表面上温和抬起并避免纯白眩光。 */
+/* 亮色默认输入框沿用抬升面变量；soft 表面下的 filled 输入框（如工具条搜索框）采用清晰描边与抬升底，避免融入次级工具栏背景。 */
 [data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="default"] {
   --input-bg: var(--tn-surface-elevated);
+}
+
+[data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="filled"] {
+  --input-bg: var(--tn-input-filled-bg, var(--mantine-color-gray-1));
+}
+
+[data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="filled"]:not([data-error]) {
+  --input-bd: var(--tn-input-filled-bd, transparent);
+}
+
+[data-mantine-color-scheme="dark"] .mantine-Input-wrapper[data-variant="filled"]:not([data-error]) {
+  --input-bd: var(--tn-border);
+}
+
+@media (hover: hover) {
+  .mantine-Input-wrapper[data-variant="filled"]:not([data-error]):hover {
+    --input-bd: var(--tn-border-hover);
+  }
 }
 
 /* 弹出层和下拉菜单使用抬升面背景，宽度以视口宽度减 16px 为上限，与 Popover 的 8px shift 边距匹配。 */

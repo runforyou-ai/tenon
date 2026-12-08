@@ -93,6 +93,8 @@ describe("主题组件默认配置", () => {
     expect(resolved.light["--tn-navbar"]).toBe("var(--mantine-color-gray-1)")
     expect(resolved.light["--tn-surface"]).toBe("var(--mantine-color-gray-0)")
     expect(resolved.light["--tn-surface-elevated"]).toBe("#fdfcf9")
+    expect(resolved.light["--tn-input-filled-bg"]).toBe("var(--tn-surface-elevated)")
+    expect(resolved.light["--tn-input-filled-bd"]).toBe("var(--tn-border-strong)")
     expect(resolved.light["--mantine-color-body"]).toBe("var(--tn-surface)")
     expect(resolved.light["--mantine-color-default"]).toBe("var(--tn-surface-elevated)")
     expect(resolved.light["--mantine-color-text"]).toBe("var(--tn-text)")
