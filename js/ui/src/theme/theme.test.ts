@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest"
-import { createUiTheme, type Preset, uiCssVariablesResolver } from "./theme"
+import { createUiTheme, type Preset, palette, primaryColors, uiCssVariablesResolver } from "./theme"
 
 const PRESETS: Preset[] = ["compact", "comfortable", "spacious"]
+
+function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const clean = hex.replace("#", "")
+    const rgb = [0, 2, 4].map((i) => {
+      const s = Number.parseInt(clean.slice(i, i + 2), 16) / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * (rgb[0] ?? 0) + 0.7152 * (rgb[1] ?? 0) + 0.0722 * (rgb[2] ?? 0)
+  }
+  const la = lum(a)
+  const lb = lum(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
 
 describe("主题组件默认配置", () => {
   it("所有预设下浮层与状态点均采用移动端安全默认值", () => {
@@ -63,6 +77,46 @@ describe("主题组件默认配置", () => {
       expect(components.Autocomplete?.defaultProps).toMatchObject({ size: controlSize })
       expect(components.DateInput?.defaultProps).toMatchObject({ size: controlSize })
       expect(components.Radio?.defaultProps).toMatchObject({ size: checkSize })
+    }
+  })
+
+  it("soft 表面与 warm 中性色注入低眩光五级表面变量并覆盖 Mantine 默认白面", () => {
+    const softWarm = createUiTheme({ preset: "comfortable", surface: "soft", neutral: "warm" })
+    const resolved = uiCssVariablesResolver(softWarm as never)
+
+    expect(softWarm.colors?.gray?.[0]).toBe("#f7f6f2")
+    expect(softWarm.colors?.gray?.[9]).toBe("#2c2b28")
+    expect(softWarm.colors?.dark?.[7]).toBe("#1f1e1b")
+
+    expect(resolved.light["--tn-shell"]).toBe("var(--mantine-color-gray-2)")
+    expect(resolved.light["--tn-canvas"]).toBe("var(--mantine-color-gray-1)")
+    expect(resolved.light["--tn-navbar"]).toBe("var(--mantine-color-gray-1)")
+    expect(resolved.light["--tn-surface"]).toBe("var(--mantine-color-gray-0)")
+    expect(resolved.light["--tn-surface-elevated"]).toBe("#fdfcf9")
+    expect(resolved.light["--mantine-color-body"]).toBe("var(--tn-surface)")
+    expect(resolved.light["--mantine-color-default"]).toBe("var(--tn-surface-elevated)")
+    expect(resolved.light["--mantine-color-text"]).toBe("var(--tn-text)")
+
+    const softSlate = createUiTheme({ preset: "comfortable", surface: "soft", neutral: "slate" })
+    expect(uiCssVariablesResolver(softSlate as never).light["--tn-surface-elevated"]).toBe("#fcfcfd")
+
+    const crisp = createUiTheme({ preset: "spacious" })
+    expect(uiCssVariablesResolver(crisp as never).light["--mantine-color-body"]).toBeUndefined()
+  })
+
+  it("五个核心语义状态色在亮色填充态与文本态均满足 WCAG AA 对比度", () => {
+    const statuses = ["green", "yellow", "deep-orange", "bright-blue", "red"] as const
+    const warmTheme = createUiTheme({ preset: "comfortable", surface: "soft", neutral: "warm" })
+    const warmSurface = warmTheme.colors?.gray?.[0] ?? "#f7f6f2"
+    const resolved = uiCssVariablesResolver(warmTheme as never)
+
+    for (const name of statuses) {
+      const tuple = palette(name)
+      expect(tuple[6]).toBe(primaryColors[name])
+      expect(contrastRatio("#ffffff", tuple[6])).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(tuple[7], warmSurface)).toBeGreaterThanOrEqual(5.0)
+      expect(resolved.light[`--mantine-color-${name}-text`]).toBe(`var(--mantine-color-${name}-7)`)
+      expect(resolved.light[`--mantine-color-${name}-light-color`]).toBe(`var(--mantine-color-${name}-7)`)
     }
   })
 })

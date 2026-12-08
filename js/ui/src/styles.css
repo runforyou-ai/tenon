@@ -253,7 +253,7 @@
   padding: 4px 10px;
   border: 1px solid var(--tn-border-strong);
   border-radius: var(--mantine-radius-sm);
-  background: var(--mantine-color-body);
+  background: var(--tn-surface-elevated);
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-sm);
 
@@ -555,7 +555,7 @@ html:has(.tn-ws-shell) body {
   flex-direction: column;
   height: var(--tn-vh, 100dvh);
   overflow: hidden;
-  background: var(--tn-canvas);
+  background: var(--tn-shell);
 }
 
 .tn-ws-shell[data-mobile] {
@@ -600,7 +600,7 @@ html:has(.tn-ws-shell) body {
   display: flex;
   height: var(--tn-vh, 100dvh);
   overflow: hidden;
-  background: var(--tn-canvas);
+  background: var(--tn-shell);
 }
 
 .tn-ws-shell > .tn-ws {
@@ -733,7 +733,7 @@ html:has(.tn-ws-shell) body {
   width: 0;
   flex-shrink: 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
+  background: var(--tn-secondary);
   transition: width 160ms ease;
 }
 
@@ -755,7 +755,7 @@ html:has(.tn-ws-shell) body {
 
 .tn-ws-secondary-drawer {
   height: var(--tn-vh, 100dvh);
-  background: color-mix(in srgb, var(--tn-surface) 65%, var(--tn-canvas));
+  background: var(--tn-secondary);
 }
 
 .tn-ws-secondary-header {
@@ -1168,7 +1168,7 @@ html:has(.tn-ws-shell) body {
   position: absolute;
   left: 0;
   z-index: 20;
-  background: var(--tn-surface);
+  background: var(--tn-surface-elevated);
   border-color: var(--tn-border);
 }
 
@@ -1392,7 +1392,7 @@ html:has(.tn-ws-shell) body {
   flex: none;
   padding: 8px var(--tn-pane-px);
   border-bottom: 1px solid var(--tn-border);
-  background: color-mix(in srgb, var(--tn-surface) 70%, var(--tn-canvas));
+  background: var(--tn-secondary);
 }
 
 .tn-pane-body-shell {

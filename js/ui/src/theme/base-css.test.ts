@@ -87,4 +87,15 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(match?.[0]).toContain("align-items: center;")
     expect(match?.[0]).toContain("justify-content: center;")
   })
+
+  it("五级表面语义变量在 base.css 中声明并接入输入框、浮层与工作区壳层", () => {
+    expect(baseCss).toContain("--tn-shell:")
+    expect(baseCss).toContain("--tn-secondary:")
+    expect(baseCss).toContain("--tn-surface-elevated:")
+    expect(baseCss).toContain('[data-mantine-color-scheme="light"] .mantine-Input-wrapper[data-variant="default"]')
+    expect(baseCss).toContain("--input-bg: var(--tn-surface-elevated);")
+    expect(baseCss).toContain("background-color: var(--tn-surface-elevated);")
+    expect(stylesCss).toContain("background: var(--tn-shell);")
+    expect(stylesCss).toContain("background: var(--tn-secondary);")
+  })
 })
