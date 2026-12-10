@@ -39,7 +39,7 @@ import { type Column, DataTable } from "../../components/data-table/data-table"
 import type { ListRoute } from "../../components/data-table/list"
 import { confirm, notifyError, notifySuccess } from "../../components/feedback"
 import { applyServerErrors, FormError, useSchemaForm } from "../../components/form/form"
-import { useUnsavedChanges } from "../../components/form/rules"
+import { useUnsavedGuard } from "../../components/form/unsaved"
 import { Page, PageActions, useInPage } from "../../components/page"
 import { RowActions, type RowMenuAction } from "../../components/row-actions"
 import { TruncatedText } from "../../components/truncated-text"
@@ -725,7 +725,7 @@ export function useResourceForm<T extends Record<string, any>>(
   const { save } = useResourceMutations(model)
   const [error, setError] = useState<ErrorInfo>()
   // 离开页面时询问是否放弃未保存的修改。
-  const unsaved = useUnsavedChanges(form.isDirty(), { confirm: discard })
+  const unsaved = useUnsavedGuard(form.isDirty())
   ctx.dirty.current = () => form.isDirty()
   useEffect(() => () => unsaved.release(), [unsaved])
   const submit = form.onSubmit(async (values) => {
