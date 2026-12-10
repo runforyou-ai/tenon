@@ -1,0 +1,131 @@
+/* 表情选择器样式（@tenon/ui/emoji）：全部颜色与字号走主题变量。 */
+
+.tn-emoji-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: var(--tn-surface, var(--mantine-color-body));
+  color: var(--tn-text, var(--mantine-color-text));
+}
+
+.tn-emoji-sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--mantine-color-gray-4);
+  margin: 8px auto 2px;
+  flex: none;
+}
+
+.tn-emoji-search-wrap {
+  padding: 8px 10px 6px;
+  flex: none;
+}
+
+.tn-emoji-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--tn-border, var(--mantine-color-gray-3));
+  flex: none;
+}
+
+.tn-emoji-tab {
+  flex: 1;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--tn-subtle, var(--mantine-color-dimmed));
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+@media (hover: hover) {
+  .tn-emoji-tab:hover {
+    background: var(--tn-hover, var(--mantine-color-gray-1));
+    color: var(--tn-text, var(--mantine-color-text));
+  }
+}
+
+.tn-emoji-tab[data-active] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+}
+
+.tn-emoji-scroll-body {
+  padding: 6px 8px 8px;
+}
+
+.tn-emoji-sheet-safe-bottom {
+  padding-bottom: max(10px, var(--tn-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.tn-emoji-group-title {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--tn-subtle, var(--mantine-color-dimmed));
+  padding: 4px 4px 2px;
+  line-height: 1.4;
+}
+
+.tn-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.tn-emoji-cell {
+  width: 100%;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-xl);
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji", sans-serif;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 100ms ease,
+    transform 80ms ease;
+}
+
+@media (hover: hover) {
+  .tn-emoji-cell:hover {
+    background: var(--tn-hover, var(--mantine-color-gray-1));
+  }
+}
+
+.tn-emoji-cell:active {
+  transform: scale(0.92);
+  background: var(--mantine-primary-color-light);
+}
+
+.tn-emoji-cell:focus-visible,
+.tn-emoji-tab:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.tn-emoji-empty {
+  padding: 24px 12px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tn-emoji-tab,
+  .tn-emoji-cell {
+    transition: none;
+  }
+
+  .tn-emoji-cell:active {
+    transform: none;
+  }
+}

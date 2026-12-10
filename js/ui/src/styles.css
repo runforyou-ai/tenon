@@ -1542,7 +1542,40 @@ html:has(.tn-ws-shell) body {
   padding-top: 0;
 }
 
+/* 就地编辑字段（InlineEditableField）：点击编辑展示态采用圆角柔和悬停底色。 */
+.tn-inline-editable {
+  width: 100%;
+  min-width: 0;
+}
+
+.tn-inline-editable-display {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  margin-inline: -6px;
+  border-radius: var(--mantine-radius-sm);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .tn-inline-editable-display:hover {
+    background: var(--tn-hover);
+  }
+}
+
+.tn-inline-editable-display:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.tn-inline-editable-static {
+  padding: 4px 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .tn-inline-editable-display,
   .tn-inspector-chevron,
   .tn-pane-resize-handle::after,
   .tn-datatable .mantine-datatable-loader {

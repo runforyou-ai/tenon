@@ -7,7 +7,10 @@
     ".": "./src/index.ts",
     "./core": "./src/core.ts",
     "./chat": "./src/features/chat.ts",
+    "./emoji": "./src/components/emoji/index.ts",
     "./markdown": "./src/components/markdown/index.ts",
+    "./markdown-editor": "./src/components/markdown-editor/index.ts",
+    "./markdown-editor/styles.css": "./src/components/markdown-editor/markdown-editor.css",
     "./theme": "./src/theme/theme.ts",
     "./i18n": "./src/i18n/index.ts",
     "./base.css": "./src/base.css",
@@ -30,9 +33,20 @@
     "@mantine/modals": "^9.8.1",
     "@mantine/notifications": "^9.8.1",
     "@mantine/spotlight": "^9.8.1",
+    "@mantine/tiptap": "^9.9.0",
     "@tabler/icons-react": "^3.50.0",
     "@tanstack/react-query": "^5.85.0",
     "@tanstack/react-router": "^1.170.0",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-link": "^3.35.2",
+    "@tiptap/extension-list": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "cronstrue": "^3.43.0",
     "dayjs": "^1.11.11",
     "mantine-datatable": "^9.8.1",
@@ -66,6 +80,39 @@
       "optional": true
     },
     "@mantine/spotlight": {
+      "optional": true
+    },
+    "@mantine/tiptap": {
+      "optional": true
+    },
+    "@tiptap/core": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/extension-link": {
+      "optional": true
+    },
+    "@tiptap/extension-list": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/extensions": {
+      "optional": true
+    },
+    "@tiptap/markdown": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
       "optional": true
     },
     "@types/react": {

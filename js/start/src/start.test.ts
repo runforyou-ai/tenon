@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -148,14 +148,28 @@ describe("routes", () => {
   it("生成与 vite dev 相同的路由树", () => {
     const dir = fileURLToPath(new URL("../fixture", import.meta.url))
     const file = join(dir, "src", "routeTree.gen.ts")
+    const viteCacheDir = join(dir, "node_modules", ".vite")
+    const sentinel = join(viteCacheDir, "sentinel.txt")
+    const hadViteCache = existsSync(viteCacheDir)
     rmSync(file, { force: true })
-    const cli = fileURLToPath(new URL("./cli.ts", import.meta.url))
-    const r = spawnSync("bun", [cli, "routes"], { cwd: dir, encoding: "utf8", timeout: 60_000 })
-    expect(r.status, r.stderr).toBe(0)
-    const tree = readFileSync(file, "utf8")
-    expect(tree).toContain("'/articles/$id'")
-    expect(tree).toContain("declare module '@tanstack/react-start'")
-    expect(tree).toContain("router: Awaited<ReturnType<typeof getRouter>>")
+    mkdirSync(viteCacheDir, { recursive: true })
+    writeFileSync(sentinel, "keep")
+    try {
+      const cli = fileURLToPath(new URL("./cli.ts", import.meta.url))
+      const r = spawnSync("bun", [cli, "routes"], { cwd: dir, encoding: "utf8", timeout: 60_000 })
+      expect(r.status, r.stderr).toBe(0)
+      const tree = readFileSync(file, "utf8")
+      expect(tree).toContain("'/articles/$id'")
+      expect(tree).toContain("declare module '@tanstack/react-start'")
+      expect(tree).toContain("router: Awaited<ReturnType<typeof getRouter>>")
+      // 独立临时 cacheDir 不会改写或清空前端的 node_modules/.vite。
+      expect(readFileSync(sentinel, "utf8")).toBe("keep")
+    } finally {
+      rmSync(sentinel, { force: true })
+      if (!hadViteCache) {
+        rmSync(viteCacheDir, { recursive: true, force: true })
+      }
+    }
   }, 90_000)
 })
 

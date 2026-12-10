@@ -3,9 +3,9 @@
 import { Button, Group, PasswordInput, Stack } from "@mantine/core"
 import { useForm } from "@mantine/form"
 import { type ReactNode, useState } from "react"
-import { confirm, notifySuccess } from "../components/feedback"
+import { notifySuccess } from "../components/feedback"
 import { applyServerErrors, FormError } from "../components/form/form"
-import { useUnsavedChanges } from "../components/form/rules"
+import { useUnsavedGuard } from "../components/form/unsaved"
 import { useText } from "../i18n/i18n"
 
 /** PasswordChangeForm 的选项。 */
@@ -29,16 +29,7 @@ export function PasswordChangeForm({ submit, onSuccess, submitLabel }: PasswordC
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<ReturnType<typeof applyServerErrors>>()
-  const unsaved = useUnsavedChanges(form.isDirty(), {
-    ignoreSearch: true,
-    confirm: () =>
-      confirm({
-        title: t("tenon.unsaved.discard_title"),
-        message: t("tenon.unsaved.discard"),
-        confirmLabel: t("tenon.unsaved.discard_confirm"),
-        danger: true,
-      }),
-  })
+  const unsaved = useUnsavedGuard(form.isDirty())
 
   const handleSubmit = form.onSubmit(async (values) => {
     setSaving(true)

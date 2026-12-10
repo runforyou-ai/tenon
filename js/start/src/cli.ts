@@ -10,7 +10,8 @@
 //
 //	tenon-start routes && tsc --noEmit
 
-import { mkdirSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { defaultTarget, entrySource } from "./compile"
@@ -64,12 +65,21 @@ async function compile(args: string[]): Promise<void> {
 async function routes(args: string[]): Promise<void> {
   if (args.length > 0) throw new Error(usage)
   const { createServer } = await import("vite")
-  const server = await createServer({
-    server: { middlewareMode: true, hmr: false, ws: false },
-    appType: "custom",
-    logLevel: "warn",
-  })
-  await server.close()
+  // 使用独立临时 cacheDir 并关闭依赖预构建，避免污染前端目录的 node_modules/.vite 缓存。
+  const cacheDir = mkdtempSync(join(tmpdir(), "tenon-start-routes-"))
+  let server: Awaited<ReturnType<typeof createServer>> | undefined
+  try {
+    server = await createServer({
+      cacheDir,
+      optimizeDeps: { noDiscovery: true, include: [] },
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: "custom",
+      logLevel: "warn",
+    })
+  } finally {
+    await server?.close()
+    rmSync(cacheDir, { recursive: true, force: true })
+  }
 }
 
 const commands: Record<string, (args: string[]) => Promise<void>> = { compile, routes }

@@ -6,10 +6,11 @@ import { IconCheck } from "@tabler/icons-react"
 import type { ErrorInfo } from "@tenon/client"
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react"
 import { noopSubscribe } from "../../app/app"
-import { confirm, notifySuccess } from "../../components/feedback"
+import { notifySuccess } from "../../components/feedback"
 import { type AutoSaveStatus, createAutoSaver } from "../../components/form/autosave"
 import { applyServerErrors, FormError, useSchemaForm } from "../../components/form/form"
-import { formValidator, useUnsavedChanges } from "../../components/form/rules"
+import { formValidator } from "../../components/form/rules"
+import { useUnsavedGuard } from "../../components/form/unsaved"
 import { type UiMessageId, useText } from "../../i18n/i18n"
 import { DefaultInput, type FieldInput } from "./fields"
 import { type Settings, type SettingsModel, useSettings } from "./model"
@@ -130,14 +131,7 @@ function Loaded({
     () => saver?.status() ?? "idle",
     () => "idle" as const,
   )
-  const unsaved = useUnsavedChanges(!saver && form.isDirty(), {
-    confirm: () =>
-      confirm({
-        title: t("tenon.unsaved.discard_title"),
-        danger: true,
-        confirmLabel: t("tenon.unsaved.discard_confirm"),
-      }),
-  })
+  const unsaved = useUnsavedGuard(!saver && form.isDirty())
 
   return (
     <form
