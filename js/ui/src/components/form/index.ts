@@ -3,6 +3,7 @@
 export * from "./autosave"
 export * from "./avatar-field"
 export * from "./form"
+export * from "./form-modal"
 export * from "./inline-editable"
 export * from "./rules"
 export * from "./secret-input"

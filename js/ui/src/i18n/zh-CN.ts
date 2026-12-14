@@ -32,6 +32,8 @@ export const zhCN = {
   "tenon.common.close": "关闭",
   "tenon.common.collapse": "收起",
   "tenon.common.confirm": "确定",
+  "tenon.common.copied": "已复制",
+  "tenon.common.copy": "复制",
   "tenon.common.create": "创建",
   "tenon.common.created": "已创建",
   "tenon.common.delete": "删除",
