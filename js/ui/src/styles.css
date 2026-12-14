@@ -1266,6 +1266,7 @@ html:has(.tn-ws-shell) body {
 [data-tn-density="dense"] {
   --tn-control-height: calc(32px + (var(--tn-font-scale, 1) - 1) * 16px);
   --tn-button-padding-x: 10px;
+  --tn-input-gap: 4px;
 
   & .mantine-Input-wrapper {
     --input-height-sm: var(--tn-control-height);
@@ -1289,6 +1290,7 @@ html:has(.tn-ws-shell) body {
 [data-tn-density="inspector"] {
   --tn-control-height: calc(30px + (var(--tn-font-scale, 1) - 1) * 16px);
   --tn-button-padding-x: 10px;
+  --tn-input-gap: 4px;
 
   & .mantine-Input-wrapper {
     --input-height-sm: var(--tn-control-height);

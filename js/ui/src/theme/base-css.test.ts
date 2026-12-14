@@ -106,4 +106,28 @@ describe("base.css 与 @tenon/ui/core 样式完整性", () => {
     expect(darkBlock).toContain("--tn-hover: color-mix(in srgb, var(--tn-text) 5%, transparent);")
     expect(darkBlock).toContain("--tn-hover-strong: color-mix(in srgb, var(--tn-text) 9%, transparent);")
   })
+
+  it("InputWrapper 内部标签、控件、说明与错误间距由 --tn-input-gap 统一控制并在紧凑密度收敛", () => {
+    expect(baseCss).toContain("--tn-input-gap: 6px;")
+    expect(baseCss).toContain(".mantine-InputWrapper-root > .mantine-InputWrapper-label:not(:last-child)")
+    expect(baseCss).toContain("display: block;")
+    expect(baseCss).toContain("width: fit-content;")
+    expect(baseCss).toContain("margin-bottom: var(--tn-input-gap, 6px);")
+
+    const wrapperMarginRule = baseCss.match(/\.mantine-InputWrapper-root\s+\.mantine-Input-wrapper\s*\{[^}]*\}/)?.[0]
+    expect(wrapperMarginRule).toContain("margin-top: 0;")
+    expect(wrapperMarginRule).toContain("margin-bottom: 0;")
+
+    expect(baseCss).toContain(".mantine-InputWrapper-root > .mantine-SegmentedControl-root")
+    expect(baseCss).toContain("vertical-align: top;")
+    expect(baseCss).toContain(".mantine-InputWrapper-description")
+    expect(baseCss).toContain(".mantine-InputWrapper-error")
+    expect(baseCss).toContain(".mantine-InputWrapper-success")
+    expect(baseCss).toContain("margin-top: var(--tn-input-gap, 6px);")
+
+    const denseBlock = stylesCss.match(/\[data-tn-density="dense"\]\s*\{[\s\S]*?--tn-input-gap:\s*4px;/)
+    const inspectorBlock = stylesCss.match(/\[data-tn-density="inspector"\]\s*\{[\s\S]*?--tn-input-gap:\s*4px;/)
+    expect(denseBlock).not.toBeNull()
+    expect(inspectorBlock).not.toBeNull()
+  })
 })
