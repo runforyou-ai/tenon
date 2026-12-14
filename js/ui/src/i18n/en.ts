@@ -34,6 +34,8 @@ export const en = {
   "tenon.common.close": "Close",
   "tenon.common.collapse": "Collapse",
   "tenon.common.confirm": "OK",
+  "tenon.common.copied": "Copied",
+  "tenon.common.copy": "Copy",
   "tenon.common.create": "Create",
   "tenon.common.created": "Created",
   "tenon.common.delete": "Delete",

@@ -46,6 +46,7 @@ export * from "./blocks/user-menu"
 // ———————————————————————————— components ————————————————————————————
 export * from "./components/action-menu"
 export * from "./components/bottom-sheet"
+export { CopyAction, type CopyActionProps } from "./components/copy-action"
 export * from "./components/description-list"
 export * from "./components/empty-state"
 export * from "./components/error-message"
