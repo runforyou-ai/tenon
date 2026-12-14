@@ -67,6 +67,7 @@
   --tn-header-blur: rgba(255, 255, 255, 0.78);
   --tn-pane-px: var(--mantine-spacing-md);
   --tn-inspector-label-width: 90px;
+  --tn-input-gap: 6px;
   --tn-safe-top: env(safe-area-inset-top, 0px);
   --tn-safe-bottom: env(safe-area-inset-bottom, 0px);
   --tn-safe-left: env(safe-area-inset-left, 0px);
@@ -181,6 +182,32 @@ fieldset:disabled .tn-active:active {
   .mantine-Input-wrapper[data-variant="filled"]:not([data-error]):hover {
     --input-bd: var(--tn-border-hover);
   }
+}
+
+/* 表单字段内部间距：统一标签、控件、说明与错误/成功提示的纵向间距，并由 --tn-input-gap 随密度调节。 */
+.mantine-InputWrapper-root > .mantine-InputWrapper-label:not(:last-child) {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--tn-input-gap, 6px);
+}
+
+.mantine-InputWrapper-root .mantine-Input-wrapper {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.mantine-InputWrapper-root
+  > :is(.mantine-InputWrapper-description, .mantine-InputWrapper-error, .mantine-InputWrapper-success):not(
+    :first-child
+  ) {
+  margin-top: var(--tn-input-gap, 6px);
+}
+
+.mantine-InputWrapper-root
+  > :is(.mantine-InputWrapper-description, .mantine-InputWrapper-error, .mantine-InputWrapper-success):not(
+    :last-child
+  ) {
+  margin-bottom: var(--tn-input-gap, 6px);
 }
 
 /* 弹出层和下拉菜单使用抬升面背景，宽度以视口宽度减 16px 为上限，与 Popover 的 8px shift 边距匹配。 */
@@ -1306,6 +1333,11 @@ fieldset:disabled .tn-active:active {
   padding: 3px;
   background-color: color-mix(in srgb, var(--tn-text) 5%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tn-border) 85%, transparent);
+}
+
+/* 包裹在 Input.Wrapper 内时按顶部对齐行盒，消除 inline-flex 基线产生的底部空隙。 */
+.mantine-InputWrapper-root > .mantine-SegmentedControl-root {
+  vertical-align: top;
 }
 
 .mantine-SegmentedControl-root[data-size="xs"] {

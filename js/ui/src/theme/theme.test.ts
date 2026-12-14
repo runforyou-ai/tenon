@@ -36,6 +36,9 @@ describe("主题组件默认配置", () => {
       expect(components.Indicator?.defaultProps).toMatchObject({
         zIndex: 1,
       })
+      expect(components.InputWrapper?.defaultProps).toMatchObject({
+        inputWrapperOrder: ["label", "input", "description", "error"],
+      })
     }
   })
 
