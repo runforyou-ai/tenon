@@ -36,6 +36,12 @@ export interface SessionLike {
   expired(): void
 }
 
+/** 单次请求的选项。 */
+export interface RequestOptions {
+  /** 取消这次请求。 */
+  signal?: AbortSignal
+}
+
 /** 事件流的选项。 */
 export interface StreamOptions {
   /** 停止接收事件。 */
@@ -131,16 +137,20 @@ export class Runtime {
   constructor(private readonly options: ClientOptions) {}
 
   /** 发送请求，返回解码后的 JSON；204 等没有内容的响应返回 undefined。 */
-  async request<T>(req: Request): Promise<T> {
-    const res = await this.send(req)
+  async request<T>(req: Request, options?: RequestOptions): Promise<T> {
+    const res = await this.send(req, options?.signal)
     if (res.status === 204 || res.headers.get("Content-Length") === "0") return undefined as T
     const text = await res.text()
     return (text ? JSON.parse(text) : undefined) as T
   }
 
   /** 发送请求，返回响应体和响应头：names 的键是返回的字段名，值是响应头的名字。 */
-  async withHeaders<T>(req: Request, names: Record<string, string>): Promise<{ body: T; headers: Record<string, string | undefined> }> {
-    const res = await this.send(req)
+  async withHeaders<T>(
+    req: Request,
+    names: Record<string, string>,
+    options?: RequestOptions,
+  ): Promise<{ body: T; headers: Record<string, string | undefined> }> {
+    const res = await this.send(req, options?.signal)
     const text = res.status === 204 ? "" : await res.text()
     const headers: Record<string, string | undefined> = {}
     for (const [key, name] of Object.entries(names)) headers[key] = res.headers.get(name) ?? undefined
@@ -148,8 +158,8 @@ export class Runtime {
   }
 
   /** 发送请求，把响应作为文件返回。 */
-  async download(req: Request): Promise<Download> {
-    const res = await this.send(req)
+  async download(req: Request, options?: RequestOptions): Promise<Download> {
+    const res = await this.send(req, options?.signal)
     return { blob: await res.blob(), filename: filename(res.headers.get("Content-Disposition")) }
   }
 

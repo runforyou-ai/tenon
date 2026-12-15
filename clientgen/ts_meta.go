@@ -289,6 +289,9 @@ func (t *tsGen) queriesTS(name string) (string, error) {
 /** 让查询失效的对象，通常是 TanStack Query 的 QueryClient。 */
 type Invalidator = { invalidateQueries(filters: { queryKey: readonly unknown[] }): unknown }
 
+/** TanStack Query 交给 queryFn 的上下文中用到的部分：取消这次请求的信号。 */
+type QueryContext = { signal?: AbortSignal }
+
 /** TanStack Query 交给 onSuccess 的第四个参数中用到的部分：执行这次修改的 QueryClient。 */
 type MutationContext = { client?: Invalidator }
 
@@ -363,24 +366,58 @@ func queryEntry(o *tsOp, indent string) string {
 	if o.group == "" {
 		parts = strconv.Quote(o.method)
 	}
+	// 计算业务参数个数与末尾业务参数是否可选，不含客户端方法末尾的 options?: RequestOptions。
+	argCount := len(o.pathArgs)
+	lastOptional := false
+	switch {
+	case o.inputName != "":
+		argCount++
+		required := o.bodyReq || o.formName != ""
+		for _, p := range o.params {
+			required = required || p.required
+		}
+		lastOptional = !required
+	case o.body != "":
+		argCount++
+		lastOptional = !o.bodyReq
+	case o.formName != "":
+		argCount++
+	}
+	tupleTypes := make([]string, argCount)
+	for i := range argCount {
+		elem := fmt.Sprintf("Parameters<%s>[%d]", fn, i)
+		if i == argCount-1 && lastOptional {
+			elem += "?"
+		}
+		tupleTypes[i] = elem
+	}
+	tuple := "[" + strings.Join(tupleTypes, ", ") + "]"
+
 	doc := tsDoc(o.ep.Method+" "+o.ep.Path, indent)
 	if o.ep.Method == http.MethodGet {
-		return doc + indent + o.method + ": (...args: Parameters<" + fn + ">) => ({\n" +
+		if argCount == 0 {
+			return doc + indent + o.method + ": () => ({\n" +
+				indent + "  queryKey: key(" + parts + "),\n" +
+				indent + "  queryFn: ({ signal }: QueryContext = {}) => " + call + "({ signal }),\n" + indent + "}),\n"
+		}
+		// 按固定下标传递业务参数，末尾追加 { signal }，保证省略可选参数时不与 options 错位。
+		callArgs := make([]string, argCount+1)
+		for i := range argCount {
+			callArgs[i] = fmt.Sprintf("args[%d]", i)
+		}
+		callArgs[argCount] = "{ signal }"
+		return doc + indent + o.method + ": (...args: " + tuple + ") => ({\n" +
 			indent + "  queryKey: key(" + parts + ", ...args),\n" +
-			indent + "  queryFn: () => " + call + "(...args),\n" + indent + "}),\n"
-	}
-	args := len(o.pathArgs)
-	if o.inputName != "" || o.body != "" || o.formName != "" {
-		args++
+			indent + "  queryFn: ({ signal }: QueryContext = {}) => " + call + "(" + strings.Join(callArgs, ", ") + "),\n" + indent + "}),\n"
 	}
 	var mutationFn string
-	switch args {
+	switch argCount {
 	case 0:
 		mutationFn = "() => " + call + "()"
 	case 1:
 		mutationFn = "(variables: Parameters<" + fn + ">[0]) => " + call + "(variables)"
 	default:
-		mutationFn = "(variables: Parameters<" + fn + ">) => " + call + "(...variables)"
+		mutationFn = "(variables: " + tuple + ") => " + call + "(...variables)"
 	}
 	return doc + indent + o.method + ": () => ({\n" +
 		indent + "  mutationFn: " + mutationFn + ",\n" +

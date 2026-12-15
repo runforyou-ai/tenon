@@ -5,6 +5,9 @@ import type { Client } from "./api"
 /** 让查询失效的对象，通常是 TanStack Query 的 QueryClient。 */
 type Invalidator = { invalidateQueries(filters: { queryKey: readonly unknown[] }): unknown }
 
+/** TanStack Query 交给 queryFn 的上下文中用到的部分：取消这次请求的信号。 */
+type QueryContext = { signal?: AbortSignal }
+
 /** TanStack Query 交给 onSuccess 的第四个参数中用到的部分：执行这次修改的 QueryClient。 */
 type MutationContext = { client?: Invalidator }
 
@@ -32,16 +35,16 @@ export function createQueries(client: Client, options: QueryOptions = {}) {
     /** 这个 API 全部查询的 key 前缀。 */
     key: () => key(),
     /** GET /ping */
-    ping: (...args: Parameters<Client["ping"]>) => ({
-      queryKey: key("ping", ...args),
-      queryFn: () => client.ping(...args),
+    ping: () => ({
+      queryKey: key("ping"),
+      queryFn: ({ signal }: QueryContext = {}) => client.ping({ signal }),
     }),
     article: {
       /** article 分组全部查询的 key 前缀。 */
       key: () => key("article"),
       /** POST /articles/{id}/cover */
       cover: () => ({
-        mutationFn: (variables: Parameters<Client["article"]["cover"]>) => client.article.cover(...variables),
+        mutationFn: (variables: [Parameters<Client["article"]["cover"]>[0], Parameters<Client["article"]["cover"]>[1]]) => client.article.cover(...variables),
         onSuccess: (_data: unknown, _variables: unknown, _result: unknown, context?: MutationContext) =>
           invalidate(context, "article"),
       }),
@@ -59,19 +62,19 @@ export function createQueries(client: Client, options: QueryOptions = {}) {
       }),
       /** PUT /articles/{id}/feature */
       feature: () => ({
-        mutationFn: (variables: Parameters<Client["article"]["feature"]>) => client.article.feature(...variables),
+        mutationFn: (variables: [Parameters<Client["article"]["feature"]>[0], Parameters<Client["article"]["feature"]>[1]]) => client.article.feature(...variables),
         onSuccess: (_data: unknown, _variables: unknown, _result: unknown, context?: MutationContext) =>
           invalidate(context, "article"),
       }),
       /** GET /articles/{id} */
-      get: (...args: Parameters<Client["article"]["get"]>) => ({
+      get: (...args: [Parameters<Client["article"]["get"]>[0]]) => ({
         queryKey: key("article", "get", ...args),
-        queryFn: () => client.article.get(...args),
+        queryFn: ({ signal }: QueryContext = {}) => client.article.get(args[0], { signal }),
       }),
       /** GET /articles */
-      list: (...args: Parameters<Client["article"]["list"]>) => ({
+      list: (...args: [Parameters<Client["article"]["list"]>[0]?]) => ({
         queryKey: key("article", "list", ...args),
-        queryFn: () => client.article.list(...args),
+        queryFn: ({ signal }: QueryContext = {}) => client.article.list(args[0], { signal }),
       }),
       /** POST /articles/preview */
       preview: () => ({
@@ -81,13 +84,13 @@ export function createQueries(client: Client, options: QueryOptions = {}) {
       }),
       /** POST /articles/{id}/publish */
       publish: () => ({
-        mutationFn: (variables: Parameters<Client["article"]["publish"]>) => client.article.publish(...variables),
+        mutationFn: (variables: [Parameters<Client["article"]["publish"]>[0], Parameters<Client["article"]["publish"]>[1]?]) => client.article.publish(...variables),
         onSuccess: (_data: unknown, _variables: unknown, _result: unknown, context?: MutationContext) =>
           invalidate(context, "article"),
       }),
       /** PUT /articles/{id} */
       update: () => ({
-        mutationFn: (variables: Parameters<Client["article"]["update"]>) => client.article.update(...variables),
+        mutationFn: (variables: [Parameters<Client["article"]["update"]>[0], Parameters<Client["article"]["update"]>[1]]) => client.article.update(...variables),
         onSuccess: (_data: unknown, _variables: unknown, _result: unknown, context?: MutationContext) =>
           invalidate(context, "article"),
       }),
@@ -96,9 +99,9 @@ export function createQueries(client: Client, options: QueryOptions = {}) {
       /** blog 分组全部查询的 key 前缀。 */
       key: () => key("blog"),
       /** GET /settings */
-      settingsGet: (...args: Parameters<Client["blog"]["settingsGet"]>) => ({
-        queryKey: key("blog", "settingsGet", ...args),
-        queryFn: () => client.blog.settingsGet(...args),
+      settingsGet: () => ({
+        queryKey: key("blog", "settingsGet"),
+        queryFn: ({ signal }: QueryContext = {}) => client.blog.settingsGet({ signal }),
       }),
       /** PUT /settings */
       settingsUpdate: () => ({

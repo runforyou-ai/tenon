@@ -131,6 +131,30 @@ const confirming = createClient({
 })
 check((await confirming.ping()).ok === true && confirms === 1 && calls === 2, "confirm and retry", { calls, confirms })
 
+// AbortSignal 透传与中止：客户端方法与 createQueries.queryFn 均透传 signal。
+let seenSignal: AbortSignal | null | undefined
+const signalClient = createClient({
+  baseURL,
+  fetch: async (input, init) => {
+    seenSignal = init?.signal
+    return fetch(input, init)
+  },
+})
+const okCtrl = new AbortController()
+check((await signalClient.ping({ signal: okCtrl.signal })).ok === true && seenSignal === okCtrl.signal, "ping forwards signal")
+const listCtrl = new AbortController()
+await signalClient.article.list({ title: "Hel" }, { signal: listCtrl.signal })
+check(seenSignal === listCtrl.signal, "list forwards signal")
+const abortedCtrl = new AbortController()
+abortedCtrl.abort()
+let aborted = false
+try {
+  await signalClient.ping({ signal: abortedCtrl.signal })
+} catch {
+  aborted = true
+}
+check(aborted && seenSignal === abortedCtrl.signal && seenSignal.aborted, "aborted request rejects")
+
 // createQueries：查询选项调用客户端，key 带作用域和 API 名称；修改成功后让同一分组的查询失效。
 const { createQueries } = (await import(process.env.CLIENT!.replace(/api\.ts$/, "queries.ts"))) as typeof import("../internal/example/ts/queries")
 const invalidated: unknown[][] = []
@@ -141,6 +165,16 @@ const queries = createQueries(api, {
 const listQuery = queries.article.list({ title: "Hel" })
 check(JSON.stringify(listQuery.queryKey) === JSON.stringify(["tenant-1", "api", "article", "list", { title: "Hel" }]), "query key", listQuery.queryKey)
 check((await listQuery.queryFn()).items.some((a) => a.slug === "hello"), "queryFn")
+const noArgListQuery = queries.article.list()
+check(JSON.stringify(noArgListQuery.queryKey) === JSON.stringify(["tenant-1", "api", "article", "list"]), "no-arg list query key", noArgListQuery.queryKey)
+check((await noArgListQuery.queryFn()).items.length >= 1, "no-arg list queryFn")
+const signalQueries = createQueries(signalClient)
+const qCtrl = new AbortController()
+await signalQueries.article.list().queryFn({ signal: qCtrl.signal })
+check(seenSignal === qCtrl.signal, "queryFn forwards signal without arg shifting")
+const pingCtrl = new AbortController()
+await signalQueries.ping().queryFn({ signal: pingCtrl.signal })
+check(seenSignal === pingCtrl.signal, "no-arg queryFn forwards signal")
 const create = queries.article.create()
 const created = await create.mutationFn({ title: "Query", slug: "query" })
 await create.onSuccess()

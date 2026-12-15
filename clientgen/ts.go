@@ -218,8 +218,8 @@ func (t *tsGen) client(res *Result) (string, error) {
 	}
 
 	var b strings.Builder
-	b.WriteString("import { Runtime, type ClientOptions, type Download, type SessionLike, type StreamOptions } from \"./runtime\"\n\n")
-	b.WriteString("export * from \"./errors\"\nexport { ApiError, isApiError, saveBlob, type ClientOptions, type Download, type SessionLike, type FieldError, type StreamOptions } from \"./runtime\"\n")
+	b.WriteString("import { Runtime, type ClientOptions, type Download, type RequestOptions, type SessionLike, type StreamOptions } from \"./runtime\"\n\n")
+	b.WriteString("export * from \"./errors\"\nexport { ApiError, isApiError, saveBlob, type ClientOptions, type Download, type RequestOptions, type SessionLike, type FieldError, type StreamOptions } from \"./runtime\"\n")
 	b.WriteString(t.schemas())
 	b.WriteString(events.String())
 	b.WriteString("\n/** 创建客户端。 */\nexport function createClient(options: ClientOptions) {\n  const rt = new Runtime(options)\n  return {\n")
@@ -438,8 +438,10 @@ func (t *tsGen) method(o *tsOp, indent string) string {
 		}
 		ret, call = "AsyncGenerator<"+o.events+">", "rt.stream<"+o.events+">("+r+", options, ["+strings.Join(names, ", ")+"])"
 	case o.download:
-		ret, call = "Promise<Download>", "rt.download("+r+")"
+		args = append(args, "options?: RequestOptions")
+		ret, call = "Promise<Download>", "rt.download("+r+", options)"
 	case len(o.headers) > 0:
+		args = append(args, "options?: RequestOptions")
 		names := make([]string, len(o.headers))
 		fields := make([]string, len(o.headers))
 		for i, h := range o.headers {
@@ -452,13 +454,14 @@ func (t *tsGen) method(o *tsOp, indent string) string {
 			body = "void"
 		}
 		ret = "Promise<{ body: " + body + "; headers: { " + strings.Join(fields, "; ") + " } }>"
-		call = "rt.withHeaders<" + body + ">(" + r + ", { " + strings.Join(names, ", ") + " })"
+		call = "rt.withHeaders<" + body + ">(" + r + ", { " + strings.Join(names, ", ") + " }, options)"
 	default:
+		args = append(args, "options?: RequestOptions")
 		out := o.out
 		if out == "" {
 			out = "void"
 		}
-		ret, call = "Promise<"+out+">", "rt.request<"+out+">("+r+")"
+		ret, call = "Promise<"+out+">", "rt.request<"+out+">("+r+", options)"
 	}
 	doc := strings.TrimSpace(o.ep.Summary + "\n\n" + o.ep.Description)
 	return tsDoc(doc+"\n\n"+o.ep.Method+" "+o.ep.Path, indent) + indent + o.method + ": (" + strings.Join(args, ", ") + "): " + ret + " =>\n" +
