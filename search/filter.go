@@ -129,7 +129,7 @@ func (c inQuery) build(s *schema, e *sqlExpr) error {
 	if f.kind != kindString {
 		return errors.Newf("search: InQuery only supports string filter field %q", c.field)
 	}
-	e.add(valueExists+"IN (?))", c.field, c.subq)
+	e.add(valueExists+`IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v)))`, c.field, c.subq)
 	return nil
 }
 

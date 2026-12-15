@@ -266,6 +266,23 @@ func TestFiltersSortAndFacets(t *testing.T) {
 		}
 	})
 
+	t.Run("skip count", func(t *testing.T) {
+		res := find(t, db, search.Query{
+			Text:      "go",
+			Sort:      []search.Sort{search.Desc("views")},
+			Page:      page.OffsetParams{Page: 1, PerPage: 2},
+			SkipCount: true,
+		})
+		if got := keys(res); !slices.Equal(got, []string{"a", "d"}) || res.Total != 0 {
+			t.Fatalf("skip count flat = %v, total %d", got, res.Total)
+		}
+		// 未折叠且无命中时 Total 为 0、Items 为空
+		empty := find(t, db, search.Query{Text: "不存在的关键词"})
+		if len(empty.Items) != 0 || empty.Total != 0 {
+			t.Fatalf("empty flat = %+v", empty)
+		}
+	})
+
 	t.Run("errors", func(t *testing.T) {
 		for name, q := range map[string]search.Query{
 			"unknown filter": {Filter: search.Eq("title", "x")},
@@ -319,6 +336,13 @@ func TestInQueryAndKeyInQuery(t *testing.T) {
 		Text:   "订单",
 		Filter: search.InQuery("status", nobodyGroups),
 	}))
+
+	// 按表达式列子查询过滤：验证子查询列经 _q(_v) 别名和 COLLATE "C" 统一后命中
+	exprSubq := db.NewSelect().Table("test_groups").ColumnExpr("lower(id)").Where("owner = ?", "alice")
+	expectKeys(t, find(t, db, search.Query{
+		Text:   "订单",
+		Filter: search.InQuery("status", exprSubq),
+	}), "1", "2", "4")
 
 	// 按 doc_key 子查询过滤
 	keySubq := db.NewSelect().TableExpr("(VALUES ('1'), ('3')) AS k(id)").Column("id")
@@ -446,6 +470,70 @@ func TestCollapse(t *testing.T) {
 		t.Fatalf("page2 = %+v", page2)
 	}
 
+	// 折叠翻页越界：当前页为空，回退统计返回准确 Total=5
+	outOfRange, err := msgs.Search(ctx, db, search.Query{
+		Text:     "退款",
+		Tenant:   "t1",
+		Collapse: "conversation_id",
+		Sort:     []search.Sort{search.Relevance(), search.Desc("created_at")},
+		Page:     page.OffsetParams{Page: 5, PerPage: 3},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outOfRange.Total != 5 || len(outOfRange.Items) != 0 {
+		t.Fatalf("outOfRange = %+v", outOfRange)
+	}
+
+	// 折叠第一页无命中：直接返回 Total=0
+	noMatch, err := msgs.Search(ctx, db, search.Query{
+		Text:     "完全不存在",
+		Tenant:   "t1",
+		Collapse: "conversation_id",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noMatch.Total != 0 || len(noMatch.Items) != 0 {
+		t.Fatalf("noMatch = %+v", noMatch)
+	}
+
+	// 折叠且 SkipCount=true：跳过总数统计，Total 为 0，结果与排序保持一致
+	skipCountRes, err := msgs.Search(ctx, db, search.Query{
+		Text:      "退款",
+		Tenant:    "t1",
+		Collapse:  "conversation_id",
+		Sort:      []search.Sort{search.Relevance(), search.Desc("created_at")},
+		Page:      page.OffsetParams{Page: 1, PerPage: 3},
+		SkipCount: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if skipCountRes.Total != 0 || len(skipCountRes.Items) != 3 ||
+		skipCountRes.Items[0].Key != "m2" || skipCountRes.Items[0].GroupCount != 2 ||
+		skipCountRes.Items[1].Key != "m6" || skipCountRes.Items[2].Key != "m5" {
+		t.Fatalf("skipCount collapsed = %+v", skipCountRes)
+	}
+
+	// 折叠并按同一字段排序：共用 LEFT JOIN 别名且带 NULLS LAST
+	sameFieldRes, err := msgs.Search(ctx, db, search.Query{
+		Tenant:   "t1",
+		Collapse: "conversation_id",
+		Sort:     []search.Sort{search.Asc("conversation_id")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sameFieldRes.Total != 5 || len(sameFieldRes.Items) != 5 {
+		t.Fatalf("same field collapse+sort = %+v", sameFieldRes)
+	}
+	// 无 conversation_id 的 m5、m6 排在最后
+	if sameFieldRes.Items[3].Key != "m5" || sameFieldRes.Items[4].Key != "m6" {
+		t.Fatalf("nulls last collapsed order = [%s %s %s %s %s]",
+			sameFieldRes.Items[0].Key, sameFieldRes.Items[1].Key, sameFieldRes.Items[2].Key, sameFieldRes.Items[3].Key, sameFieldRes.Items[4].Key)
+	}
+
 	// 按 ByKey 折叠一个 key 多个文档（如附件分段）
 	all["doc-1"] = []msgDoc{
 		{ID: "doc-1", Tenant: "t1", Body: "第一段提到部署"},
@@ -465,6 +553,20 @@ func TestCollapse(t *testing.T) {
 	}
 	if byKeyRes.Total != 1 || len(byKeyRes.Items) != 1 || byKeyRes.Items[0].GroupCount != 3 || byKeyRes.Items[0].Doc.Title != "部署指南" {
 		t.Fatalf("by key collapse = %+v", byKeyRes)
+	}
+
+	// ByKey 折叠翻页越界回退计数
+	byKeyOutOfRange, err := msgs.Search(ctx, db, search.Query{
+		Text:     "部署",
+		Tenant:   "t1",
+		Collapse: search.ByKey,
+		Page:     page.OffsetParams{Page: 2, PerPage: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byKeyOutOfRange.Total != 1 || len(byKeyOutOfRange.Items) != 0 {
+		t.Fatalf("by key out of range = %+v", byKeyOutOfRange)
 	}
 
 	// 非法 Collapse 字段报错

@@ -39,4 +39,52 @@ describe("生成的 queries", () => {
     await new MutationObserver(new QueryClient(), queries.article.create()).mutate({} as never)
     expect(invalidated).toEqual([["api", "article"]])
   })
+
+  it("自动透传 AbortSignal 且无参调用不错位，cancelQueries 触发 signal.aborted", async () => {
+    const listCalls: Array<{ input: unknown; signal?: AbortSignal }> = []
+    const pingSignals: Array<AbortSignal | undefined> = []
+    const client = {
+      ping: async (options?: { signal?: AbortSignal }) => {
+        pingSignals.push(options?.signal)
+        return new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+        })
+      },
+      article: {
+        list: async (input?: unknown, options?: { signal?: AbortSignal }) => {
+          listCalls.push({ input, signal: options?.signal })
+          return new Promise((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+          })
+        },
+      },
+    } as unknown as Client
+
+    const queries = createQueries(client)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    const listOpts = queries.article.list()
+    expect(listOpts.queryKey).toEqual(["api", "article", "list"])
+    const listObserver = new QueryObserver(queryClient, listOpts)
+    const unsubList = listObserver.subscribe(() => {})
+    await vi.waitFor(() => expect(listCalls).toHaveLength(1))
+    expect(listCalls[0].input).toBeUndefined()
+    expect(listCalls[0].signal).toBeInstanceOf(AbortSignal)
+    expect(listCalls[0].signal?.aborted).toBe(false)
+
+    const pingOpts = queries.ping()
+    expect(pingOpts.queryKey).toEqual(["api", "ping"])
+    const pingObserver = new QueryObserver(queryClient, pingOpts)
+    const unsubPing = pingObserver.subscribe(() => {})
+    await vi.waitFor(() => expect(pingSignals).toHaveLength(1))
+    expect(pingSignals[0]).toBeInstanceOf(AbortSignal)
+    expect(pingSignals[0]?.aborted).toBe(false)
+
+    await queryClient.cancelQueries()
+    expect(listCalls[0].signal?.aborted).toBe(true)
+    expect(pingSignals[0]?.aborted).toBe(true)
+
+    unsubList()
+    unsubPing()
+  })
 })

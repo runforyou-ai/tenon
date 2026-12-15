@@ -208,6 +208,7 @@ func (a *Search) HTTP(ctx context.Context, in *SearchInput) (*SearchOutput, erro
 - 查询文本切分出的每个词都要出现在文档中，最后一个词按前缀匹配，输入到一半（`datab`、`搜`）也能搜到。
 - 查询文本为空时列出符合条件的所有文档，按 key 排序；有查询文本时按相关度排序，`text,boost` 字段命中的在前。
 - `Score` 只用于比较同一次查询的结果。
+- 不需要结果总数时（例如下拉联想、无限滚动或“查多一条判断是否有下一页”），设置 `Query.SkipCount: true` 跳过总数统计，此时 `Result.Total` 为 `0`。
 
 <a id="filtering-and-sorting"></a>
 ### 过滤与排序：`Filter`、`Sort`

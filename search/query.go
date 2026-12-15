@@ -32,6 +32,7 @@ type Query struct {
 	Facets     []string          // 统计这些过滤字段在结果中各个值的文档数
 	FacetLimit int               // 每个分面最多返回的值的个数，按文档数从多到少；不大于 0 时为 DefaultFacetLimit。
 	Page       page.OffsetParams // 分页参数，零值为第 1 页、每页 DefaultPerPage 条。
+	SkipCount  bool              // 为 true 时跳过总数统计，Result.Total 为 0
 }
 
 // Hit 是一条搜索结果。
@@ -123,39 +124,60 @@ func (ix *Index[D]) Search(ctx context.Context, db bun.IDB, q Query) (*Result[D]
 		Doc        string  `bun:"doc"`
 		Score      float64 `bun:"score"`       // 没有查询文本时不查询，为 0
 		GroupCount int     `bun:"group_count"` // 未折叠时不查询，为 0
+		TotalCount int64   `bun:"total_count"` // 折叠且统计总数时由窗口函数返回
 	}
 	var total int64
 	var rows []hitRow
 	if q.Collapse == "" {
-		if err := db.NewRaw("SELECT COUNT(*) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, &total); err != nil {
-			return nil, errors.Wrap(err, "search: count")
+		if !q.SkipCount {
+			if err := db.NewRaw("SELECT COUNT(*) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, &total); err != nil {
+				return nil, errors.Wrap(err, "search: count")
+			}
 		}
-		columns, scoreArgs := "e.doc_key, e.doc", []any(nil)
-		if text {
-			columns, scoreArgs = columns+", ts_rank(e.tokens, ?::tsquery) AS score", []any{tsq}
-		}
-		order := flatOrder(q.Sort, text)
-		args := append(append(append(scoreArgs, where.args...), order.args...), p.Limit(), p.Offset())
-		err := db.NewRaw("SELECT "+columns+" FROM "+from+" WHERE "+where.sql()+
-			" ORDER BY "+order.sql()+" LIMIT ? OFFSET ?", args...).Scan(ctx, &rows)
-		if err != nil {
-			return nil, errors.Wrap(err, "search: query")
+		if q.SkipCount || total > 0 {
+			columns, scoreArgs := "e.doc_key, e.doc", []any(nil)
+			if text {
+				columns, scoreArgs = columns+", ts_rank(e.tokens, ?::tsquery) AS score", []any{tsq}
+			}
+			order := flatOrder(q.Sort, text)
+			args := append(append(append(scoreArgs, where.args...), order.args...), p.Limit(), p.Offset())
+			err := db.NewRaw("SELECT "+columns+" FROM "+from+" WHERE "+where.sql()+
+				" ORDER BY "+order.sql()+" LIMIT ? OFFSET ?", args...).Scan(ctx, &rows)
+			if err != nil {
+				return nil, errors.Wrap(err, "search: query")
+			}
 		}
 	} else {
-		grp := collapseExpr(q.Collapse)
-		countArgs := append(append([]any(nil), grp.args...), where.args...)
-		if err := db.NewRaw("SELECT COUNT(DISTINCT "+grp.sql()+") FROM "+from+" WHERE "+where.sql(), countArgs...).Scan(ctx, &total); err != nil {
-			return nil, errors.Wrap(err, "search: count")
-		}
-		cte, orderSQL := collapsedCTE(from, where, grp, q.Sort, text, tsq)
-		selectCols := "doc_key, doc, group_count"
+		cte, orderCols, orderSQL, pOrderSQL := collapsedCTE(from, where, q.Collapse, q.Sort, text, tsq)
+		pagedCols := "id, doc_key, position, group_count"
+		selectCols := "p.doc_key, e.doc, p.group_count"
 		if text {
-			selectCols = "doc_key, doc, score, group_count"
+			pagedCols += ", score"
+			selectCols += ", p.score"
+		}
+		for _, col := range orderCols {
+			pagedCols += ", " + col
+		}
+		if !q.SkipCount {
+			pagedCols += ", COUNT(*) OVER () AS total_count"
+			selectCols += ", p.total_count"
 		}
 		args := append(append([]any(nil), cte.args...), p.Limit(), p.Offset())
-		err := db.NewRaw(cte.sql()+" SELECT "+selectCols+" FROM ranked WHERE rn = 1 ORDER BY "+orderSQL+" LIMIT ? OFFSET ?", args...).Scan(ctx, &rows)
-		if err != nil {
+		querySQL := cte.sql() +
+			", paged AS (SELECT " + pagedCols + " FROM ranked WHERE rn = 1 ORDER BY " + orderSQL + " LIMIT ? OFFSET ?)" +
+			" SELECT " + selectCols + " FROM paged AS p JOIN search_entries AS e ON e.id = p.id ORDER BY " + pOrderSQL
+		if err := db.NewRaw(querySQL, args...).Scan(ctx, &rows); err != nil {
 			return nil, errors.Wrap(err, "search: query")
+		}
+		if !q.SkipCount {
+			switch {
+			case len(rows) > 0:
+				total = rows[0].TotalCount
+			case p.Offset() > 0:
+				if err := countCollapsed(ctx, db, from, where, q.Collapse, &total); err != nil {
+					return nil, errors.Wrap(err, "search: count")
+				}
+			}
 		}
 	}
 
@@ -197,7 +219,7 @@ func flatOrder(sorts []Sort, text bool) sqlExpr {
 		if s.Desc {
 			dir = "DESC"
 		}
-		order.add(value+" IS NULL, "+value+" "+dir+", ", s.Field, s.Field)
+		order.add(value+" "+dir+" NULLS LAST, ", s.Field)
 	}
 	if text && !hasRelevance {
 		order.add("score DESC, ")
@@ -206,21 +228,42 @@ func flatOrder(sorts []Sort, text bool) sqlExpr {
 	return order
 }
 
-// collapseExpr 返回按 field 折叠时的分组键 SQL 表达式。没有值的文档各自独立成组，避免多个 NULL 合并为一组。
-func collapseExpr(field string) sqlExpr {
-	var e sqlExpr
+// countCollapsed 统计折叠后的分组总数，用于翻页越界且需要总数时的回退查询。
+func countCollapsed(ctx context.Context, db bun.IDB, from string, where sqlExpr, field string, total *int64) error {
 	if field == ByKey {
-		e.add("e.doc_key")
-		return e
+		return db.NewRaw("SELECT COUNT(DISTINCT e.doc_key) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, total)
 	}
-	e.add("COALESCE('v:' || (SELECT v.value FROM search_values AS v WHERE v.entry_id = e.id AND v.field = ?), 'n:' || e.id::text)", field)
-	return e
+	args := append([]any{field}, where.args...)
+	return db.NewRaw(
+		"SELECT COUNT(DISTINCT COALESCE('v:' || vc.value, 'n:' || e.id::text)) FROM "+from+
+			" LEFT JOIN search_values AS vc ON vc.entry_id = e.id AND vc.field = ? WHERE "+where.sql(),
+		args...,
+	).Scan(ctx, total)
 }
 
-// collapsedCTE 构造折叠查询用的 WITH base, ranked 语句以及供窗口和外层共用的 ORDER BY 片段。
-func collapsedCTE(from string, where, grp sqlExpr, sorts []Sort, text bool, tsq string) (sqlExpr, string) {
+// collapsedCTE 构造折叠查询用的 WITH base, ranked 语句、排序列名，以及供窗口和外层延迟回表共用的 ORDER BY 片段。
+// base 通过 LEFT JOIN search_values 取出分组和排序值，且只携带轻量列，由外层选出当前页后再回表取 e.doc。
+func collapsedCTE(from string, where sqlExpr, collapse string, sorts []Sort, text bool, tsq string) (sqlExpr, []string, string, string) {
+	var joins sqlExpr
+	joined := map[string]string{}
+	joinField := func(field string) string {
+		if alias, ok := joined[field]; ok {
+			return alias
+		}
+		alias := fmt.Sprintf("v%d", len(joined))
+		joined[field] = alias
+		joins.add(" LEFT JOIN search_values AS "+alias+" ON "+alias+".entry_id = e.id AND "+alias+".field = ?", field)
+		return alias
+	}
+
+	grpExpr := "e.doc_key"
+	if collapse != ByKey {
+		alias := joinField(collapse)
+		grpExpr = "COALESCE('v:' || " + alias + ".value, 'n:' || e.id::text)"
+	}
+
 	var cte sqlExpr
-	cte.add("WITH base AS (SELECT e.id, e.doc_key, e.position, e.doc, "+grp.sql()+" AS grp", grp.args...)
+	cte.add("WITH base AS (SELECT e.id, e.doc_key, e.position, " + grpExpr + " AS grp")
 	if text {
 		cte.add(", ts_rank(e.tokens, ?::tsquery) AS score", tsq)
 	}
@@ -238,21 +281,28 @@ func collapsedCTE(from string, where, grp sqlExpr, sorts []Sort, text bool, tsq 
 		}
 		col := fmt.Sprintf("s%d", sortIdx)
 		sortIdx++
-		cte.add(", (SELECT v.value FROM search_values AS v WHERE v.entry_id = e.id AND v.field = ?) AS "+col, s.Field)
+		alias := joinField(s.Field)
+		cte.add(", " + alias + ".value AS " + col)
 		sortCols = append(sortCols, col)
 		dir := "ASC"
 		if s.Desc {
 			dir = "DESC"
 		}
-		orderParts = append(orderParts, col+" IS NULL, "+col+" "+dir)
+		orderParts = append(orderParts, col+" "+dir+" NULLS LAST")
 	}
 	if text && !hasRelevance {
 		orderParts = append(orderParts, "score DESC")
 	}
 	orderParts = append(orderParts, "doc_key", "position")
 	orderSQL := strings.Join(orderParts, ", ")
+	pOrderParts := make([]string, len(orderParts))
+	for i, part := range orderParts {
+		pOrderParts[i] = "p." + part
+	}
+	pOrderSQL := strings.Join(pOrderParts, ", ")
 
-	cte.add(" FROM "+from+" WHERE "+where.sql()+"), ranked AS (SELECT id, doc_key, position, doc", where.args...)
+	baseArgs := append(append([]any(nil), joins.args...), where.args...)
+	cte.add(" FROM "+from+joins.sql()+" WHERE "+where.sql()+"), ranked AS (SELECT id, doc_key, position", baseArgs...)
 	if text {
 		cte.add(", score")
 	}
@@ -260,7 +310,7 @@ func collapsedCTE(from string, where, grp sqlExpr, sorts []Sort, text bool, tsq 
 		cte.add(", " + col)
 	}
 	cte.add(", ROW_NUMBER() OVER (PARTITION BY grp ORDER BY " + orderSQL + ") AS rn, COUNT(*) OVER (PARTITION BY grp) AS group_count FROM base)")
-	return cte, orderSQL
+	return cte, sortCols, orderSQL, pOrderSQL
 }
 
 // highlights 返回文档 doc 中各文本字段命中查询词的片段。
@@ -284,7 +334,7 @@ func (ix *Index[D]) facets(ctx context.Context, db bun.IDB, q Query, from string
 	}
 	var cte sqlExpr
 	if q.Collapse != "" {
-		cte, _ = collapsedCTE(from, where, collapseExpr(q.Collapse), q.Sort, text, tsq)
+		cte, _, _, _ = collapsedCTE(from, where, q.Collapse, q.Sort, text, tsq)
 	}
 	out := map[string][]FacetValue{}
 	for _, name := range q.Facets {
