@@ -117,8 +117,8 @@ type inQuery struct {
 	subq  *bun.SelectQuery
 }
 
-// build 把子查询过滤条件写成 SQL。
-func (c inQuery) build(s *schema, e *sqlExpr) error {
+// validate 校验子查询非空且目标字段是字符串类型的过滤字段。
+func (c inQuery) validate(s *schema) error {
 	if c.subq == nil {
 		return errors.New("search: nil subquery")
 	}
@@ -129,8 +129,52 @@ func (c inQuery) build(s *schema, e *sqlExpr) error {
 	if f.kind != kindString {
 		return errors.Newf("search: InQuery only supports string filter field %q", c.field)
 	}
+	return nil
+}
+
+// build 把子查询过滤条件写成 SQL。
+func (c inQuery) build(s *schema, e *sqlExpr) error {
+	if err := c.validate(s); err != nil {
+		return err
+	}
 	e.add(valueExists+`IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v)))`, c.field, c.subq)
 	return nil
+}
+
+// splitTopInQueries 把顶层合取（自身及嵌套的 And）中的 InQuery 拆分出来，其余条件保留在 rest 中。
+// Or 与 Not 内部的 InQuery 留在原分支，由常规过滤路径求值。
+func splitTopInQueries(s *schema, f Filter) ([]inQuery, []Filter, error) {
+	var inQueries []inQuery
+	var rest []Filter
+	var walk func(Filter) error
+	walk = func(cur Filter) error {
+		switch v := cur.(type) {
+		case logic:
+			if v.op == "AND" {
+				for _, child := range v.filters {
+					if child == nil {
+						return errors.New("search: nil filter")
+					}
+					if err := walk(child); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+		case inQuery:
+			if err := v.validate(s); err != nil {
+				return err
+			}
+			inQueries = append(inQueries, v)
+			return nil
+		}
+		rest = append(rest, cur)
+		return nil
+	}
+	if err := walk(f); err != nil {
+		return nil, nil, err
+	}
+	return inQueries, rest, nil
 }
 
 // keyInQuery 是文档 key 出现在 SQL 子查询中的条件。

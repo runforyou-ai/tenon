@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun"
 )
 
 func texts(tokens []Token) []string {
@@ -172,4 +174,168 @@ func TestMaxTerms(t *testing.T) {
 	if n := strings.Count(v, "B"); n != 2*maxPositions {
 		t.Fatalf("tsvector has %d body positions: %.200s", n, v)
 	}
+}
+
+func TestMaterializedInQuerySQL(t *testing.T) {
+	t.Parallel()
+	type msgDoc struct {
+		Tenant         string    `json:"tenant" search:"tenant"`
+		ConversationID string    `json:"conversation_id" search:"filter"`
+		Status         string    `json:"status" search:"filter"`
+		Tags           []string  `json:"tags" search:"filter"`
+		CreatedAt      time.Time `json:"created_at" search:"filter"`
+		Body           string    `json:"body" search:"text"`
+	}
+	s, err := parseSchema(reflect.TypeFor[msgDoc]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	subq := &bun.SelectQuery{}
+	const from = "search_entries AS e"
+	const tsq = "'879890':*"
+
+	t.Run("collapsed same field", func(t *testing.T) {
+		where, inQueries, err := buildWhere(s, "messages", "t1", true, tsq, InQuery("conversation_id", subq))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(inQueries) != 1 {
+			t.Fatalf("inQueries = %d, want 1", len(inQueries))
+		}
+		cte, sortCols, orderSQL, pOrderSQL := collapsedCTE(s, from, where, inQueries, "conversation_id", []Sort{Relevance(), Desc("created_at")}, true, tsq)
+		got := cte.sql()
+		for _, want := range []string{
+			"WITH matched AS MATERIALIZED (",
+			"JOIN search_values AS v0 ON v0.entry_id = e.id AND v0.field = ?",
+			"e.tokens @@ ?::tsquery",
+			"base AS (SELECT m.id, m.doc_key, m.position, m.f0 AS grp, m.score, vs0.value AS s0 FROM matched AS m LEFT JOIN search_values AS vs0 ON vs0.entry_id = m.id AND vs0.field = ? WHERE m.f0 IN (SELECT _v COLLATE \"C\" FROM (?) AS _q(_v)))",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("SQL missing %q:\n%s", want, got)
+			}
+		}
+		if strings.Contains(got, "EXISTS (SELECT 1 FROM search_values") {
+			t.Errorf("SQL still has nested EXISTS:\n%s", got)
+		}
+		if strings.Count(got, "?") != len(cte.args) {
+			t.Errorf("placeholder count %d != args %d", strings.Count(got, "?"), len(cte.args))
+		}
+		if !slices.Equal(sortCols, []string{"s0"}) || orderSQL != "score DESC, s0 DESC NULLS LAST, doc_key, position" || pOrderSQL != "p.score DESC, p.s0 DESC NULLS LAST, p.doc_key, p.position" {
+			t.Errorf("sort=%v order=%q pOrder=%q", sortCols, orderSQL, pOrderSQL)
+		}
+	})
+
+	t.Run("collapsed combined And", func(t *testing.T) {
+		filter := And(InQuery("conversation_id", subq), Eq("status", "open"))
+		where, inQueries, err := buildWhere(s, "messages", "t1", true, tsq, filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(inQueries) != 1 {
+			t.Fatalf("inQueries = %d, want 1", len(inQueries))
+		}
+		cte, _, _, _ := collapsedCTE(s, from, where, inQueries, "conversation_id", nil, true, tsq)
+		got := cte.sql()
+		matchedEnd := strings.Index(got, "), base AS (")
+		if matchedEnd < 0 {
+			t.Fatalf("missing matched/base boundary:\n%s", got)
+		}
+		matchedPart, basePart := got[:matchedEnd], got[matchedEnd:]
+		if !strings.Contains(matchedPart, "EXISTS (SELECT 1 FROM search_values AS v WHERE v.entry_id = e.id AND v.field = ? AND v.value = ?)") {
+			t.Errorf("Eq filter not inside matched:\n%s", matchedPart)
+		}
+		if !strings.Contains(basePart, `WHERE m.f0 IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v))`) {
+			t.Errorf("InQuery not outside matched:\n%s", basePart)
+		}
+		if strings.Count(got, "?") != len(cte.args) {
+			t.Errorf("placeholder count %d != args %d", strings.Count(got, "?"), len(cte.args))
+		}
+	})
+
+	t.Run("uncollapsed single and skipCount", func(t *testing.T) {
+		where, inQueries, err := buildWhere(s, "messages", "t1", true, tsq, InQuery("conversation_id", subq))
+		if err != nil {
+			t.Fatal(err)
+		}
+		withCount := flatMaterializedQuery(s, where, inQueries, []Sort{Desc("created_at")}, tsq, false, 20, 0)
+		got := withCount.sql()
+		for _, want := range []string{
+			"WITH matched AS MATERIALIZED (",
+			`WHERE m.f0 IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v))`,
+			"COUNT(*) OVER () AS total_count",
+			"FROM paged AS p JOIN search_entries AS e ON e.id = p.id ORDER BY p.s0 DESC NULLS LAST, p.score DESC, p.doc_key, p.position",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("flat SQL missing %q:\n%s", want, got)
+			}
+		}
+		if strings.Count(got, "?") != len(withCount.args) {
+			t.Errorf("placeholder count %d != args %d", strings.Count(got, "?"), len(withCount.args))
+		}
+
+		skipCount := flatMaterializedQuery(s, where, inQueries, nil, tsq, true, 20, 0)
+		if strings.Contains(skipCount.sql(), "total_count") {
+			t.Errorf("skipCount SQL contains total_count:\n%s", skipCount.sql())
+		}
+		if strings.Count(skipCount.sql(), "?") != len(skipCount.args) {
+			t.Errorf("placeholder count %d != args %d", strings.Count(skipCount.sql(), "?"), len(skipCount.args))
+		}
+	})
+
+	t.Run("multi-valued InQuery", func(t *testing.T) {
+		where, inQueries, err := buildWhere(s, "messages", "t1", true, tsq, InQuery("tags", subq))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := flatMaterializedQuery(s, where, inQueries, nil, tsq, false, 10, 0)
+		got := q.sql()
+		for _, want := range []string{
+			"WITH matched AS MATERIALIZED (SELECT e.id, e.doc_key, e.position, ts_rank(e.tokens, ?::tsquery) AS score FROM search_entries AS e WHERE ",
+			", mv0 AS MATERIALIZED (SELECT v.entry_id, v.value FROM matched AS m JOIN search_values AS v ON v.entry_id = m.id AND v.field = ?)",
+			`WHERE m.id IN (SELECT mv0.entry_id FROM mv0 WHERE mv0.value IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v)))`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("multi-valued SQL missing %q:\n%s", want, got)
+			}
+		}
+		if strings.Count(got, "?") != len(q.args) {
+			t.Errorf("placeholder count %d != args %d", strings.Count(got, "?"), len(q.args))
+		}
+	})
+
+	t.Run("Or and Not fallback", func(t *testing.T) {
+		for name, f := range map[string]Filter{
+			"or":  Or(InQuery("conversation_id", subq), Eq("status", "open")),
+			"not": Not(InQuery("conversation_id", subq)),
+		} {
+			where, inQueries, err := buildWhere(s, "messages", "t1", true, tsq, f)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if len(inQueries) != 0 {
+				t.Fatalf("%s: extracted %d inQueries, want 0", name, len(inQueries))
+			}
+			cte, _, _, _ := collapsedCTE(s, from, where, inQueries, "conversation_id", nil, true, tsq)
+			if strings.Contains(cte.sql(), "MATERIALIZED") {
+				t.Errorf("%s: unexpected MATERIALIZED:\n%s", name, cte.sql())
+			}
+		}
+	})
+
+	t.Run("text false stays unmaterialized", func(t *testing.T) {
+		where, inQueries, err := buildWhere(s, "messages", "t1", false, "", InQuery("conversation_id", subq))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(inQueries) != 0 {
+			t.Fatalf("inQueries = %d, want 0", len(inQueries))
+		}
+		cte, _, _, _ := collapsedCTE(s, from, where, inQueries, "conversation_id", nil, false, "")
+		if strings.Contains(cte.sql(), "MATERIALIZED") {
+			t.Errorf("text=false unexpectedly materialized:\n%s", cte.sql())
+		}
+		if !strings.Contains(cte.sql(), `EXISTS (SELECT 1 FROM search_values AS v WHERE v.entry_id = e.id AND v.field = ? AND v.value IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v)))`) {
+			t.Errorf("text=false missing standard InQuery:\n%s", cte.sql())
+		}
+	})
 }

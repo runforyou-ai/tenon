@@ -366,6 +366,310 @@ func TestInQueryAndKeyInQuery(t *testing.T) {
 	})
 }
 
+func TestInQueryMaterialized(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	day := func(d int) *time.Time {
+		tm := time.Date(2026, 11, d, 8, 0, 0, 0, time.UTC)
+		return &tm
+	}
+	type msgDoc struct {
+		ID             string     `json:"id"`
+		Tenant         string     `json:"tenant" search:"tenant"`
+		ConversationID *string    `json:"conversation_id,omitempty" search:"filter"`
+		Tag            string     `json:"tag" search:"filter"`
+		Tags           []string   `json:"tags" search:"filter"`
+		Title          string     `json:"title" search:"text,boost"`
+		Body           string     `json:"body" search:"text"`
+		CreatedAt      *time.Time `json:"created_at" search:"filter"`
+	}
+	msgs := search.Define[msgDoc]("mat_messages")
+	db := dbtest.Open(t, migrations()...)
+	c1, c2, c3, c4 := "conv-1", "conv-2", "conv-3", "conv-4"
+	all := map[string][]msgDoc{
+		"m1": {{ID: "m1", Tenant: "t1", ConversationID: &c1, Tag: "refund", Tags: []string{"vip", "urgent"}, Body: "订单 879890 申请退款", CreatedAt: day(1)}},
+		"m2": {{ID: "m2", Tenant: "t1", ConversationID: &c1, Tag: "refund", Tags: []string{"vip", "refund"}, Title: "879890 退款进度", Body: "核实订单", CreatedAt: day(2)}},
+		"m3": {{ID: "m3", Tenant: "t1", ConversationID: &c2, Tag: "order", Tags: []string{"vip", "urgent"}, Body: "订单 879890 物流异常", CreatedAt: day(3)}},
+		"m4": {{ID: "m4", Tenant: "t1", ConversationID: &c3, Tag: "order", Tags: []string{"normal"}, Body: "订单 879890 催发货", CreatedAt: day(4)}},
+		"m5": {{ID: "m5", Tenant: "t1", ConversationID: &c4, Tag: "order", Tags: []string{"vip"}, Body: "订单 879890 咨询", CreatedAt: day(5)}},
+		// 无 conversation_id 的孤立文档
+		"m6": {{ID: "m6", Tenant: "t1", Tag: "order", Tags: []string{"vip", "urgent"}, Body: "孤立消息 879890", CreatedAt: day(6)}},
+	}
+	load := func(_ context.Context, _ bun.IDB, key string) ([]msgDoc, error) { return all[key], nil }
+	for k := range all {
+		if err := msgs.Refresh(ctx, db, load, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.NewRaw(`CREATE TABLE allowed_convs (id text PRIMARY KEY, member text NOT NULL)`).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.NewRaw(`INSERT INTO allowed_convs (id, member) VALUES ('conv-1', 'alice'), ('conv-2', 'alice'), ('conv-3', 'alice'), ('conv-4', 'bob')`).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.NewRaw(`CREATE TABLE allowed_tags (name text PRIMARY KEY, grp text NOT NULL)`).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.NewRaw(`INSERT INTO allowed_tags (name, grp) VALUES ('vip', 'g1'), ('urgent', 'g1'), ('refund', 'g2')`).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	aliceConvs := func() *bun.SelectQuery {
+		return db.NewSelect().Table("allowed_convs").Column("id").Where("member = ?", "alice")
+	}
+	g1Tags := func() *bun.SelectQuery {
+		return db.NewSelect().Table("allowed_tags").Column("name").Where("grp = ?", "g1")
+	}
+	g2Tags := func() *bun.SelectQuery {
+		return db.NewSelect().Table("allowed_tags").Column("name").Where("grp = ?", "g2")
+	}
+
+	t.Run("collapsed same field paging skipCount facets", func(t *testing.T) {
+		res, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("conversation_id", aliceConvs()),
+			Sort:     []search.Sort{search.Relevance(), search.Desc("created_at")},
+			Facets:   []string{"tag"},
+			Page:     page.OffsetParams{Page: 1, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// alice 可见 conv-1(m2, group_count=2), conv-3(m4), conv-2(m3)；conv-4 和孤立 m6 被过滤
+		if res.Total != 3 || len(res.Items) != 2 || res.Items[0].Key != "m2" || res.Items[0].GroupCount != 2 || res.Items[1].Key != "m4" {
+			t.Fatalf("page1 = %+v", res)
+		}
+		wantFacets := []search.FacetValue{{Value: "order", Count: 2}, {Value: "refund", Count: 1}}
+		if got := res.Facets["tag"]; !slices.Equal(got, wantFacets) {
+			t.Fatalf("facets = %v, want %v", got, wantFacets)
+		}
+
+		// 第 2 页
+		p2, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("conversation_id", aliceConvs()),
+			Sort:     []search.Sort{search.Relevance(), search.Desc("created_at")},
+			Page:     page.OffsetParams{Page: 2, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p2.Total != 3 || len(p2.Items) != 1 || p2.Items[0].Key != "m3" {
+			t.Fatalf("page2 = %+v", p2)
+		}
+
+		// 翻页越界回退统计 Total
+		oor, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("conversation_id", aliceConvs()),
+			Page:     page.OffsetParams{Page: 5, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if oor.Total != 3 || len(oor.Items) != 0 {
+			t.Fatalf("out of range = %+v", oor)
+		}
+
+		// SkipCount=true 且按折叠字段自身排序（复用 matched 中的列）
+		skipRes, err := msgs.Search(ctx, db, search.Query{
+			Text:      "879890",
+			Tenant:    "t1",
+			Collapse:  "conversation_id",
+			Filter:    search.And(search.InQuery("conversation_id", aliceConvs()), search.Eq("tag", "order")),
+			Sort:      []search.Sort{search.Asc("conversation_id")},
+			SkipCount: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if skipRes.Total != 0 || len(skipRes.Items) != 2 || skipRes.Items[0].Key != "m3" || skipRes.Items[1].Key != "m4" {
+			t.Fatalf("skip+and+sort = %+v", skipRes)
+		}
+	})
+
+	t.Run("collapsed different field preserves orphans", func(t *testing.T) {
+		orderTag := db.NewSelect().TableExpr("(VALUES ('order')) AS t(v)").Column("v")
+		res, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("tag", orderTag),
+			Sort:     []search.Sort{search.Desc("created_at")},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// m6(orphan), m5(conv-4), m4(conv-3), m3(conv-2) 共 4 组
+		if res.Total != 4 || len(res.Items) != 4 || res.Items[0].Key != "m6" {
+			t.Fatalf("different field collapse = %+v", res)
+		}
+		// 越界回退统计同样保留孤立分组
+		oor, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("tag", orderTag),
+			Page:     page.OffsetParams{Page: 5, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if oor.Total != 4 || len(oor.Items) != 0 {
+			t.Fatalf("different field oor = %+v", oor)
+		}
+	})
+
+	t.Run("collapsed by key", func(t *testing.T) {
+		res, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: search.ByKey,
+			Filter:   search.InQuery("conversation_id", aliceConvs()),
+			Page:     page.OffsetParams{Page: 5, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// alice 有 m1, m2, m3, m4 共 4 个不同 doc_key
+		if res.Total != 4 || len(res.Items) != 0 {
+			t.Fatalf("byKey oor = %+v", res)
+		}
+	})
+
+	t.Run("uncollapsed paging skipCount sort facets", func(t *testing.T) {
+		res, err := msgs.Search(ctx, db, search.Query{
+			Text:   "879890",
+			Tenant: "t1",
+			Filter: search.InQuery("conversation_id", aliceConvs()),
+			Sort:   []search.Sort{search.Relevance(), search.Desc("created_at")},
+			Facets: []string{"tag"},
+			Page:   page.OffsetParams{Page: 1, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// 排序：m2(title boost), m4(day 4), m3(day 3), m1(day 1)
+		if res.Total != 4 || len(res.Items) != 2 || res.Items[0].Key != "m2" || res.Items[1].Key != "m4" {
+			t.Fatalf("flat page1 = %+v", res)
+		}
+		wantFacets := []search.FacetValue{{Value: "order", Count: 2}, {Value: "refund", Count: 2}}
+		if got := res.Facets["tag"]; !slices.Equal(got, wantFacets) {
+			t.Fatalf("flat facets = %v, want %v", got, wantFacets)
+		}
+
+		// 翻页越界回退统计 Total
+		oor, err := msgs.Search(ctx, db, search.Query{
+			Text:   "879890",
+			Tenant: "t1",
+			Filter: search.InQuery("conversation_id", aliceConvs()),
+			Page:   page.OffsetParams{Page: 5, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if oor.Total != 4 || len(oor.Items) != 0 {
+			t.Fatalf("flat oor = %+v", oor)
+		}
+
+		// SkipCount=true 且按单值 InQuery 字段排序
+		skipRes, err := msgs.Search(ctx, db, search.Query{
+			Text:      "879890",
+			Tenant:    "t1",
+			Filter:    search.InQuery("conversation_id", aliceConvs()),
+			Sort:      []search.Sort{search.Desc("conversation_id")},
+			SkipCount: true,
+			Page:      page.OffsetParams{Page: 1, PerPage: 2},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if skipRes.Total != 0 || len(skipRes.Items) != 2 || skipRes.Items[0].Key != "m4" || skipRes.Items[1].Key != "m3" {
+			t.Fatalf("flat skip = %+v", skipRes)
+		}
+	})
+
+	t.Run("multi-valued deduplication and combined InQuery", func(t *testing.T) {
+		// m1, m3, m6 同时拥有 vip 和 urgent 两个命中的标签，每条文档只能出现一次
+		flatRes, err := msgs.Search(ctx, db, search.Query{
+			Text:   "879890",
+			Tenant: "t1",
+			Filter: search.InQuery("tags", g1Tags()),
+			Sort:   []search.Sort{search.Desc("created_at")},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if flatRes.Total != 5 || len(flatRes.Items) != 5 {
+			t.Fatalf("multi flat total=%d len=%d", flatRes.Total, len(flatRes.Items))
+		}
+
+		// 折叠后 conv-1 有 m1 和 m2（group_count 必须为 2，不能因为多标签翻倍）
+		colRes, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.And(search.InQuery("conversation_id", aliceConvs()), search.InQuery("tags", g1Tags())),
+			Sort:     []search.Sort{search.Relevance(), search.Desc("created_at")},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// alice 可见且有 vip/urgent 标签的会话：conv-1(m2, group_count=2), conv-2(m3, group_count=1)
+		if colRes.Total != 2 || len(colRes.Items) != 2 || colRes.Items[0].Key != "m2" || colRes.Items[0].GroupCount != 2 || colRes.Items[1].Key != "m3" || colRes.Items[1].GroupCount != 1 {
+			t.Fatalf("multi+single collapsed = %+v", colRes)
+		}
+
+		// 同一多值字段上的两个 InQuery（交集语义：需同时有 g1 和 g2 中的标签 -> 仅 m2 满足）
+		bothRes, err := msgs.Search(ctx, db, search.Query{
+			Text:   "879890",
+			Tenant: "t1",
+			Filter: search.And(search.InQuery("tags", g1Tags()), search.InQuery("tags", g2Tags())),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bothRes.Total != 1 || len(bothRes.Items) != 1 || bothRes.Items[0].Key != "m2" {
+			t.Fatalf("two multi InQuery = %+v", bothRes)
+		}
+	})
+
+	t.Run("or not and text false fallback", func(t *testing.T) {
+		bobConvs := db.NewSelect().Table("allowed_convs").Column("id").Where("member = ?", "bob")
+		orRes, err := msgs.Search(ctx, db, search.Query{
+			Text:     "879890",
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.Or(search.InQuery("conversation_id", bobConvs), search.Eq("tag", "refund")),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// conv-1(refund) 和 conv-4(bob) 共 2 组
+		if orRes.Total != 2 || len(orRes.Items) != 2 {
+			t.Fatalf("or fallback = %+v", orRes)
+		}
+
+		noTextRes, err := msgs.Search(ctx, db, search.Query{
+			Tenant:   "t1",
+			Collapse: "conversation_id",
+			Filter:   search.InQuery("conversation_id", aliceConvs()),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if noTextRes.Total != 3 || len(noTextRes.Items) != 3 {
+			t.Fatalf("text false = %+v", noTextRes)
+		}
+	})
+}
+
 func TestRelevanceSort(t *testing.T) {
 	t.Parallel()
 	db, _ := fixture(t,

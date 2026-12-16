@@ -102,20 +102,13 @@ func (ix *Index[D]) Search(ctx context.Context, db bun.IDB, q Query) (*Result[D]
 	terms := parseQuery(ix.tok, q.Text)
 	text := len(terms.terms) > 0
 
-	var where sqlExpr
-	// 只查询 search_indexes 中记录的版本，没有记录时为 1，见 versions.go
-	where.add("e.index_name = ? AND e.version = COALESCE((SELECT i.version FROM search_indexes AS i WHERE i.name = ?), 1)"+
-		" AND e.tenant = ?", ix.name, ix.name, q.Tenant)
 	var tsq string
 	if text {
 		tsq = tsquery(terms)
-		where.add(" AND e.tokens @@ ?::tsquery", tsq)
 	}
-	if q.Filter != nil {
-		where.add(" AND ")
-		if err := q.Filter.build(ix.schema, &where); err != nil {
-			return nil, err
-		}
+	where, inQueries, err := buildWhere(ix.schema, ix.name, q.Tenant, text, tsq, q.Filter)
+	if err != nil {
+		return nil, err
 	}
 	const from = "search_entries AS e"
 
@@ -124,31 +117,48 @@ func (ix *Index[D]) Search(ctx context.Context, db bun.IDB, q Query) (*Result[D]
 		Doc        string  `bun:"doc"`
 		Score      float64 `bun:"score"`       // 没有查询文本时不查询，为 0
 		GroupCount int     `bun:"group_count"` // 未折叠时不查询，为 0
-		TotalCount int64   `bun:"total_count"` // 折叠且统计总数时由窗口函数返回
+		TotalCount int64   `bun:"total_count"` // 窗口函数统计的总数
 	}
 	var total int64
 	var rows []hitRow
 	if q.Collapse == "" {
-		if !q.SkipCount {
-			if err := db.NewRaw("SELECT COUNT(*) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, &total); err != nil {
-				return nil, errors.Wrap(err, "search: count")
-			}
-		}
-		if q.SkipCount || total > 0 {
-			columns, scoreArgs := "e.doc_key, e.doc", []any(nil)
-			if text {
-				columns, scoreArgs = columns+", ts_rank(e.tokens, ?::tsquery) AS score", []any{tsq}
-			}
-			order := flatOrder(q.Sort, text)
-			args := append(append(append(scoreArgs, where.args...), order.args...), p.Limit(), p.Offset())
-			err := db.NewRaw("SELECT "+columns+" FROM "+from+" WHERE "+where.sql()+
-				" ORDER BY "+order.sql()+" LIMIT ? OFFSET ?", args...).Scan(ctx, &rows)
-			if err != nil {
+		if len(inQueries) > 0 {
+			query := flatMaterializedQuery(ix.schema, where, inQueries, q.Sort, tsq, q.SkipCount, p.Limit(), p.Offset())
+			if err := db.NewRaw(query.sql(), query.args...).Scan(ctx, &rows); err != nil {
 				return nil, errors.Wrap(err, "search: query")
+			}
+			if !q.SkipCount {
+				switch {
+				case len(rows) > 0:
+					total = rows[0].TotalCount
+				case p.Offset() > 0:
+					if err := countFlatMaterialized(ctx, db, ix.schema, where, inQueries, &total); err != nil {
+						return nil, errors.Wrap(err, "search: count")
+					}
+				}
+			}
+		} else {
+			if !q.SkipCount {
+				if err := db.NewRaw("SELECT COUNT(*) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, &total); err != nil {
+					return nil, errors.Wrap(err, "search: count")
+				}
+			}
+			if q.SkipCount || total > 0 {
+				columns, scoreArgs := "e.doc_key, e.doc", []any(nil)
+				if text {
+					columns, scoreArgs = columns+", ts_rank(e.tokens, ?::tsquery) AS score", []any{tsq}
+				}
+				order := flatOrder(q.Sort, text)
+				args := append(append(append(scoreArgs, where.args...), order.args...), p.Limit(), p.Offset())
+				err := db.NewRaw("SELECT "+columns+" FROM "+from+" WHERE "+where.sql()+
+					" ORDER BY "+order.sql()+" LIMIT ? OFFSET ?", args...).Scan(ctx, &rows)
+				if err != nil {
+					return nil, errors.Wrap(err, "search: query")
+				}
 			}
 		}
 	} else {
-		cte, orderCols, orderSQL, pOrderSQL := collapsedCTE(from, where, q.Collapse, q.Sort, text, tsq)
+		cte, orderCols, orderSQL, pOrderSQL := collapsedCTE(ix.schema, from, where, inQueries, q.Collapse, q.Sort, text, tsq)
 		pagedCols := "id, doc_key, position, group_count"
 		selectCols := "p.doc_key, e.doc, p.group_count"
 		if text {
@@ -174,7 +184,7 @@ func (ix *Index[D]) Search(ctx context.Context, db bun.IDB, q Query) (*Result[D]
 			case len(rows) > 0:
 				total = rows[0].TotalCount
 			case p.Offset() > 0:
-				if err := countCollapsed(ctx, db, from, where, q.Collapse, &total); err != nil {
+				if err := countCollapsed(ctx, db, ix.schema, from, where, inQueries, q.Collapse, &total); err != nil {
 					return nil, errors.Wrap(err, "search: count")
 				}
 			}
@@ -195,11 +205,194 @@ func (ix *Index[D]) Search(ctx context.Context, db bun.IDB, q Query) (*Result[D]
 	res := &Result[D]{Offset: page.NewOffset(hits, p, total)}
 	if len(q.Facets) > 0 {
 		var err error
-		if res.Facets, err = ix.facets(ctx, db, q, from, where, text, tsq); err != nil {
+		if res.Facets, err = ix.facets(ctx, db, q, from, where, inQueries, text, tsq); err != nil {
 			return nil, err
 		}
 	}
 	return res, nil
+}
+
+// buildWhere 构造 search_entries 的基础 WHERE 条件。
+// 在全文检索（text 为 true）时把顶层合取中的 InQuery 拆分到返回值，供物化 CTE 在全文命中集外层执行子查询过滤。
+func buildWhere(s *schema, indexName, tenant string, text bool, tsq string, filter Filter) (sqlExpr, []inQuery, error) {
+	var where sqlExpr
+	// 只查询 search_indexes 中记录的版本，没有记录时为 1，见 versions.go
+	where.add("e.index_name = ? AND e.version = COALESCE((SELECT i.version FROM search_indexes AS i WHERE i.name = ?), 1)"+
+		" AND e.tenant = ?", indexName, indexName, tenant)
+	if text {
+		where.add(" AND e.tokens @@ ?::tsquery", tsq)
+	}
+	if filter == nil {
+		return where, nil, nil
+	}
+	if text {
+		inQueries, rest, err := splitTopInQueries(s, filter)
+		if err != nil {
+			return sqlExpr{}, nil, err
+		}
+		if len(inQueries) > 0 {
+			for _, rf := range rest {
+				where.add(" AND ")
+				if err := rf.build(s, &where); err != nil {
+					return sqlExpr{}, nil, err
+				}
+			}
+			return where, inQueries, nil
+		}
+	}
+	where.add(" AND ")
+	if err := filter.build(s, &where); err != nil {
+		return sqlExpr{}, nil, err
+	}
+	return where, nil, nil
+}
+
+// matchedCTE 是全文检索与顶层 InQuery 拆分后的物化 CTE 定义。
+type matchedCTE struct {
+	cte       sqlExpr           // WITH matched AS MATERIALIZED (...) 及多值字段辅助物化 CTE
+	pred      sqlExpr           // 作用于 matched AS m 的 InQuery 过滤条件
+	singleCol map[string]string // 单值 InQuery 字段名到 matched 列名的映射
+}
+
+// buildMatchedCTE 构造把全文命中集物化的 CTE，以及在外层执行的 InQuery 过滤条件。
+// 单值 InQuery 字段在 matched 内直接按主键关联 search_values；多值字段经独立的物化 CTE 取出命中文档的值，保持每个 entry_id 最多返回一行。
+func buildMatchedCTE(s *schema, where sqlExpr, inQueries []inQuery, needScore bool, tsq string) matchedCTE {
+	singleCol := map[string]string{}
+	var singleFields []string
+	multiCTE := map[string]string{}
+	var multiFields []string
+	for _, iq := range inQueries {
+		f := s.filters[iq.field]
+		if f.multi {
+			if _, ok := multiCTE[iq.field]; !ok {
+				multiCTE[iq.field] = fmt.Sprintf("mv%d", len(multiFields))
+				multiFields = append(multiFields, iq.field)
+			}
+		} else {
+			if _, ok := singleCol[iq.field]; !ok {
+				singleCol[iq.field] = fmt.Sprintf("f%d", len(singleFields))
+				singleFields = append(singleFields, iq.field)
+			}
+		}
+	}
+
+	var cte sqlExpr
+	cte.add("WITH matched AS MATERIALIZED (SELECT e.id, e.doc_key, e.position")
+	if needScore {
+		cte.add(", ts_rank(e.tokens, ?::tsquery) AS score", tsq)
+	}
+	for i, field := range singleFields {
+		cte.add(fmt.Sprintf(", v%d.value AS %s", i, singleCol[field]))
+	}
+	cte.add(" FROM search_entries AS e")
+	for i, field := range singleFields {
+		cte.add(fmt.Sprintf(" JOIN search_values AS v%d ON v%d.entry_id = e.id AND v%d.field = ?", i, i, i), field)
+	}
+	cte.add(" WHERE ")
+	cte.addExpr(where)
+	cte.add(")")
+	for _, field := range multiFields {
+		name := multiCTE[field]
+		cte.add(", "+name+" AS MATERIALIZED (SELECT v.entry_id, v.value FROM matched AS m JOIN search_values AS v ON v.entry_id = m.id AND v.field = ?)", field)
+	}
+
+	var pred sqlExpr
+	for i, iq := range inQueries {
+		if i > 0 {
+			pred.add(" AND ")
+		}
+		if col, ok := singleCol[iq.field]; ok {
+			pred.add(`m.`+col+` IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v))`, iq.subq)
+		} else {
+			name := multiCTE[iq.field]
+			pred.add(`m.id IN (SELECT `+name+`.entry_id FROM `+name+` WHERE `+name+`.value IN (SELECT _v COLLATE "C" FROM (?) AS _q(_v)))`, iq.subq)
+		}
+	}
+	return matchedCTE{cte: cte, pred: pred, singleCol: singleCol}
+}
+
+// flatMaterializedQuery 构造未折叠全文查询存在顶层 InQuery 时的物化查询 SQL。
+func flatMaterializedQuery(s *schema, where sqlExpr, inQueries []inQuery, sorts []Sort, tsq string, skipCount bool, limit, offset int64) sqlExpr {
+	mat := buildMatchedCTE(s, where, inQueries, true, tsq)
+	var joins sqlExpr
+	joined := map[string]string{}
+	joinField := func(field string) string {
+		if alias, ok := joined[field]; ok {
+			return alias
+		}
+		alias := fmt.Sprintf("vs%d", len(joined))
+		joined[field] = alias
+		joins.add(" LEFT JOIN search_values AS "+alias+" ON "+alias+".entry_id = m.id AND "+alias+".field = ?", field)
+		return alias
+	}
+
+	var q sqlExpr
+	q.addExpr(mat.cte)
+	q.add(", filtered AS (SELECT m.id, m.doc_key, m.position, m.score")
+	var orderParts []string
+	var sortCols []string
+	hasRelevance := false
+	sortIdx := 0
+	for _, srt := range sorts {
+		if srt.relevance {
+			hasRelevance = true
+			orderParts = append(orderParts, "score DESC")
+			continue
+		}
+		col := fmt.Sprintf("s%d", sortIdx)
+		sortIdx++
+		if mc, ok := mat.singleCol[srt.Field]; ok {
+			q.add(", m." + mc + " AS " + col)
+		} else {
+			alias := joinField(srt.Field)
+			q.add(", " + alias + ".value AS " + col)
+		}
+		sortCols = append(sortCols, col)
+		dir := "ASC"
+		if srt.Desc {
+			dir = "DESC"
+		}
+		orderParts = append(orderParts, col+" "+dir+" NULLS LAST")
+	}
+	if !hasRelevance {
+		orderParts = append(orderParts, "score DESC")
+	}
+	orderParts = append(orderParts, "doc_key", "position")
+	orderSQL := strings.Join(orderParts, ", ")
+	pOrderParts := make([]string, len(orderParts))
+	for i, part := range orderParts {
+		pOrderParts[i] = "p." + part
+	}
+	pOrderSQL := strings.Join(pOrderParts, ", ")
+
+	q.add(" FROM matched AS m")
+	q.addExpr(joins)
+	q.add(" WHERE ")
+	q.addExpr(mat.pred)
+	q.add("), paged AS (SELECT id, doc_key, position, score")
+	for _, col := range sortCols {
+		q.add(", " + col)
+	}
+	if !skipCount {
+		q.add(", COUNT(*) OVER () AS total_count")
+	}
+	q.add(" FROM filtered ORDER BY "+orderSQL+" LIMIT ? OFFSET ?)", limit, offset)
+	if skipCount {
+		q.add(" SELECT p.doc_key, e.doc, p.score FROM paged AS p JOIN search_entries AS e ON e.id = p.id ORDER BY " + pOrderSQL)
+	} else {
+		q.add(" SELECT p.doc_key, e.doc, p.score, p.total_count FROM paged AS p JOIN search_entries AS e ON e.id = p.id ORDER BY " + pOrderSQL)
+	}
+	return q
+}
+
+// countFlatMaterialized 统计未折叠物化查询的总数，用于翻页越界且需要总数时的回退查询。
+func countFlatMaterialized(ctx context.Context, db bun.IDB, s *schema, where sqlExpr, inQueries []inQuery, total *int64) error {
+	mat := buildMatchedCTE(s, where, inQueries, false, "")
+	var q sqlExpr
+	q.addExpr(mat.cte)
+	q.add(" SELECT COUNT(*) FROM matched AS m WHERE ")
+	q.addExpr(mat.pred)
+	return db.NewRaw(q.sql(), q.args...).Scan(ctx, total)
 }
 
 // flatOrder 构造未折叠查询的 ORDER BY 表达式：保留 Relevance 的位置，未指定 Relevance 时在有查询文本时附在末尾。
@@ -229,7 +422,23 @@ func flatOrder(sorts []Sort, text bool) sqlExpr {
 }
 
 // countCollapsed 统计折叠后的分组总数，用于翻页越界且需要总数时的回退查询。
-func countCollapsed(ctx context.Context, db bun.IDB, from string, where sqlExpr, field string, total *int64) error {
+func countCollapsed(ctx context.Context, db bun.IDB, s *schema, from string, where sqlExpr, inQueries []inQuery, field string, total *int64) error {
+	if len(inQueries) > 0 {
+		mat := buildMatchedCTE(s, where, inQueries, false, "")
+		var q sqlExpr
+		q.addExpr(mat.cte)
+		switch {
+		case field == ByKey:
+			q.add(" SELECT COUNT(DISTINCT m.doc_key) FROM matched AS m WHERE ")
+		case mat.singleCol[field] != "":
+			q.add(" SELECT COUNT(DISTINCT m." + mat.singleCol[field] + ") FROM matched AS m WHERE ")
+		default:
+			q.add(" SELECT COUNT(DISTINCT COALESCE('v:' || vc.value, 'n:' || m.id::text)) FROM matched AS m"+
+				" LEFT JOIN search_values AS vc ON vc.entry_id = m.id AND vc.field = ? WHERE ", field)
+		}
+		q.addExpr(mat.pred)
+		return db.NewRaw(q.sql(), q.args...).Scan(ctx, total)
+	}
 	if field == ByKey {
 		return db.NewRaw("SELECT COUNT(DISTINCT e.doc_key) FROM "+from+" WHERE "+where.sql(), where.args...).Scan(ctx, total)
 	}
@@ -241,38 +450,64 @@ func countCollapsed(ctx context.Context, db bun.IDB, from string, where sqlExpr,
 	).Scan(ctx, total)
 }
 
-// collapsedCTE 构造折叠查询用的 WITH base, ranked 语句、排序列名，以及供窗口和外层延迟回表共用的 ORDER BY 片段。
-// base 通过 LEFT JOIN search_values 取出分组和排序值，且只携带轻量列，由外层选出当前页后再回表取 e.doc。
-func collapsedCTE(from string, where sqlExpr, collapse string, sorts []Sort, text bool, tsq string) (sqlExpr, []string, string, string) {
+// collapsedCTE 构造折叠查询用的 WITH ... base, ranked 语句、排序列名，以及供窗口和外层延迟回表共用的 ORDER BY 片段。
+// 存在顶层 InQuery 且启用全文检索时，先经 matched 物化全文命中集再在外层过滤；其余路径直接查询 search_entries。
+func collapsedCTE(s *schema, from string, where sqlExpr, inQueries []inQuery, collapse string, sorts []Sort, text bool, tsq string) (sqlExpr, []string, string, string) {
+	var cte sqlExpr
+	entryAlias := "e"
+	fromClause := from
+	joinPrefix := "v"
+	baseWhere := where
+	var singleCol map[string]string
+	if len(inQueries) > 0 {
+		mat := buildMatchedCTE(s, where, inQueries, text, tsq)
+		cte.addExpr(mat.cte)
+		cte.add(", base AS (SELECT ")
+		entryAlias = "m"
+		fromClause = "matched AS m"
+		joinPrefix = "vs"
+		baseWhere = mat.pred
+		singleCol = mat.singleCol
+	} else {
+		cte.add("WITH base AS (SELECT ")
+	}
+
 	var joins sqlExpr
 	joined := map[string]string{}
 	joinField := func(field string) string {
 		if alias, ok := joined[field]; ok {
 			return alias
 		}
-		alias := fmt.Sprintf("v%d", len(joined))
+		alias := fmt.Sprintf("%s%d", joinPrefix, len(joined))
 		joined[field] = alias
-		joins.add(" LEFT JOIN search_values AS "+alias+" ON "+alias+".entry_id = e.id AND "+alias+".field = ?", field)
+		joins.add(" LEFT JOIN search_values AS "+alias+" ON "+alias+".entry_id = "+entryAlias+".id AND "+alias+".field = ?", field)
 		return alias
 	}
 
-	grpExpr := "e.doc_key"
+	grpExpr := entryAlias + ".doc_key"
 	if collapse != ByKey {
-		alias := joinField(collapse)
-		grpExpr = "COALESCE('v:' || " + alias + ".value, 'n:' || e.id::text)"
+		if col, ok := singleCol[collapse]; ok {
+			grpExpr = entryAlias + "." + col
+		} else {
+			alias := joinField(collapse)
+			grpExpr = "COALESCE('v:' || " + alias + ".value, 'n:' || " + entryAlias + ".id::text)"
+		}
 	}
 
-	var cte sqlExpr
-	cte.add("WITH base AS (SELECT e.id, e.doc_key, e.position, " + grpExpr + " AS grp")
+	cte.add(entryAlias + ".id, " + entryAlias + ".doc_key, " + entryAlias + ".position, " + grpExpr + " AS grp")
 	if text {
-		cte.add(", ts_rank(e.tokens, ?::tsquery) AS score", tsq)
+		if len(inQueries) > 0 {
+			cte.add(", m.score")
+		} else {
+			cte.add(", ts_rank(e.tokens, ?::tsquery) AS score", tsq)
+		}
 	}
 	var orderParts []string
 	var sortCols []string
 	hasRelevance := false
 	sortIdx := 0
-	for _, s := range sorts {
-		if s.relevance {
+	for _, srt := range sorts {
+		if srt.relevance {
 			hasRelevance = true
 			if text {
 				orderParts = append(orderParts, "score DESC")
@@ -281,11 +516,15 @@ func collapsedCTE(from string, where sqlExpr, collapse string, sorts []Sort, tex
 		}
 		col := fmt.Sprintf("s%d", sortIdx)
 		sortIdx++
-		alias := joinField(s.Field)
-		cte.add(", " + alias + ".value AS " + col)
+		if mc, ok := singleCol[srt.Field]; ok {
+			cte.add(", " + entryAlias + "." + mc + " AS " + col)
+		} else {
+			alias := joinField(srt.Field)
+			cte.add(", " + alias + ".value AS " + col)
+		}
 		sortCols = append(sortCols, col)
 		dir := "ASC"
-		if s.Desc {
+		if srt.Desc {
 			dir = "DESC"
 		}
 		orderParts = append(orderParts, col+" "+dir+" NULLS LAST")
@@ -301,8 +540,11 @@ func collapsedCTE(from string, where sqlExpr, collapse string, sorts []Sort, tex
 	}
 	pOrderSQL := strings.Join(pOrderParts, ", ")
 
-	baseArgs := append(append([]any(nil), joins.args...), where.args...)
-	cte.add(" FROM "+from+joins.sql()+" WHERE "+where.sql()+"), ranked AS (SELECT id, doc_key, position", baseArgs...)
+	cte.add(" FROM " + fromClause)
+	cte.addExpr(joins)
+	cte.add(" WHERE ")
+	cte.addExpr(baseWhere)
+	cte.add("), ranked AS (SELECT id, doc_key, position")
 	if text {
 		cte.add(", score")
 	}
@@ -327,14 +569,17 @@ func (ix *Index[D]) highlights(q queryTerms, doc D) map[string]Snippet {
 
 // facets 统计符合条件的文档在各分面字段上的取值和数量，每个字段最多 FacetLimit 个。
 // 启用折叠时统计各分组排在最前的代表文档，与 Total 口径一致。
-func (ix *Index[D]) facets(ctx context.Context, db bun.IDB, q Query, from string, where sqlExpr, text bool, tsq string) (map[string][]FacetValue, error) {
+func (ix *Index[D]) facets(ctx context.Context, db bun.IDB, q Query, from string, where sqlExpr, inQueries []inQuery, text bool, tsq string) (map[string][]FacetValue, error) {
 	limit := q.FacetLimit
 	if limit <= 0 {
 		limit = DefaultFacetLimit
 	}
 	var cte sqlExpr
+	var flatMat matchedCTE
 	if q.Collapse != "" {
-		cte, _, _, _ = collapsedCTE(from, where, q.Collapse, q.Sort, text, tsq)
+		cte, _, _, _ = collapsedCTE(ix.schema, from, where, inQueries, q.Collapse, q.Sort, text, tsq)
+	} else if len(inQueries) > 0 {
+		flatMat = buildMatchedCTE(ix.schema, where, inQueries, false, "")
 	}
 	out := map[string][]FacetValue{}
 	for _, name := range q.Facets {
@@ -347,14 +592,22 @@ func (ix *Index[D]) facets(ctx context.Context, db bun.IDB, q Query, from string
 			N     int    `bun:"n"`
 		}
 		var err error
-		if q.Collapse == "" {
-			args := append(append([]any{name}, where.args...), limit)
-			err = db.NewRaw("SELECT v.value, COUNT(*) AS n FROM search_values AS v WHERE v.field = ? AND v.entry_id IN "+
-				"(SELECT e.id FROM "+from+" WHERE "+where.sql()+") GROUP BY v.value ORDER BY n DESC, v.value LIMIT ?", args...).Scan(ctx, &rows)
-		} else {
+		switch {
+		case q.Collapse != "":
 			args := append(append(append([]any(nil), cte.args...), name), limit)
 			err = db.NewRaw(cte.sql()+" SELECT v.value, COUNT(*) AS n FROM search_values AS v WHERE v.field = ? AND v.entry_id IN "+
 				"(SELECT id FROM ranked WHERE rn = 1) GROUP BY v.value ORDER BY n DESC, v.value LIMIT ?", args...).Scan(ctx, &rows)
+		case len(inQueries) > 0:
+			var fq sqlExpr
+			fq.addExpr(flatMat.cte)
+			fq.add(" SELECT v.value, COUNT(*) AS n FROM search_values AS v WHERE v.field = ? AND v.entry_id IN (SELECT m.id FROM matched AS m WHERE ", name)
+			fq.addExpr(flatMat.pred)
+			fq.add(") GROUP BY v.value ORDER BY n DESC, v.value LIMIT ?", limit)
+			err = db.NewRaw(fq.sql(), fq.args...).Scan(ctx, &rows)
+		default:
+			args := append(append([]any{name}, where.args...), limit)
+			err = db.NewRaw("SELECT v.value, COUNT(*) AS n FROM search_values AS v WHERE v.field = ? AND v.entry_id IN "+
+				"(SELECT e.id FROM "+from+" WHERE "+where.sql()+") GROUP BY v.value ORDER BY n DESC, v.value LIMIT ?", args...).Scan(ctx, &rows)
 		}
 		if err != nil {
 			return nil, errors.Wrapf(err, "search: facet %q", name)
@@ -378,6 +631,12 @@ type sqlExpr struct {
 func (e *sqlExpr) add(sql string, args ...any) {
 	e.b.WriteString(sql)
 	e.args = append(e.args, args...)
+}
+
+// addExpr 追加另一个 SQL 片段和它的参数。
+func (e *sqlExpr) addExpr(other sqlExpr) {
+	e.b.WriteString(other.b.String())
+	e.args = append(e.args, other.args...)
 }
 
 // sql 返回拼好的 SQL。
