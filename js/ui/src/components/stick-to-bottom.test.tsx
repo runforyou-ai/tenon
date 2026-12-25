@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest"
 import {
   captureTailSnapshot,
   findTailAdded,
+  PIN_BOTTOM_EPSILON,
   resolveScrollDownVisible,
+  resolveStickScrollState,
   type StickToBottom,
   useStickToBottom,
 } from "./stick-to-bottom"
@@ -39,6 +41,18 @@ describe("useStickToBottom", () => {
     )
     expect(html).toContain('data-show="false"')
     expect(html).toContain('data-unseen="0"')
+  })
+})
+
+describe("resolveStickScrollState", () => {
+  it("pins to bottom only within arrival epsilon while keeping nearBottom within threshold", () => {
+    expect(resolveStickScrollState(0, 80)).toEqual({ pinnedToBottom: true, nearBottom: true })
+    expect(resolveStickScrollState(-4, 80)).toEqual({ pinnedToBottom: true, nearBottom: true })
+    expect(resolveStickScrollState(PIN_BOTTOM_EPSILON, 80)).toEqual({ pinnedToBottom: true, nearBottom: true })
+    expect(resolveStickScrollState(PIN_BOTTOM_EPSILON + 1, 80)).toEqual({ pinnedToBottom: false, nearBottom: true })
+    expect(resolveStickScrollState(60, 80)).toEqual({ pinnedToBottom: false, nearBottom: true })
+    expect(resolveStickScrollState(80, 80)).toEqual({ pinnedToBottom: false, nearBottom: true })
+    expect(resolveStickScrollState(81, 80)).toEqual({ pinnedToBottom: false, nearBottom: false })
   })
 })
 

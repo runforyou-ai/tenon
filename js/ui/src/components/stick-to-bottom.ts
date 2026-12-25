@@ -25,6 +25,26 @@ export interface StickToBottomOptions<T> {
   showButtonThreshold?: number
 }
 
+/** 判定滚动条紧贴底部、允许内容增高时自动贴底的像素容差。 */
+export const PIN_BOTTOM_EPSILON = 2
+
+/** StickScrollState 描述当前滚动位置对应的贴底锁定与新消息跟随状态。 */
+export interface StickScrollState {
+  /** 是否允许在列表内容高度变化时保持贴底。 */
+  pinnedToBottom: boolean
+  /** 是否在底部阈值内，用于决定新消息到达或辅助信号变化时是否自动跟随。 */
+  nearBottom: boolean
+}
+
+/** 计算指定距底像素下的贴底锁定状态与新消息跟随状态。 */
+export function resolveStickScrollState(gap: number, threshold = 80): StickScrollState {
+  const clamped = Math.max(0, gap)
+  return {
+    pinnedToBottom: clamped <= PIN_BOTTOM_EPSILON,
+    nearBottom: clamped <= threshold,
+  }
+}
+
 /** 无新消息时显示“回到底部”按钮的最小距底像素阈值。 */
 const DEFAULT_SHOW_BUTTON_MIN_THRESHOLD = 360
 
@@ -151,6 +171,7 @@ export function useStickToBottom<T>({
   showButtonThreshold,
 }: StickToBottomOptions<T>): StickToBottom {
   const scroller = useRef<HTMLDivElement>(null)
+  const pinnedToBottom = useRef(true)
   const nearBottom = useRef(true)
   const initialized = useRef(false)
   const prevSnapshot = useRef<TailSnapshot<T>>({ count: 0 })
@@ -175,6 +196,7 @@ export function useStickToBottom<T>({
       initialized.current = true
       prevSnapshot.current = captureTailSnapshot(items, getKeyRef.current)
       el.scrollTop = el.scrollHeight
+      pinnedToBottom.current = true
       nearBottom.current = true
       return
     }
@@ -184,6 +206,7 @@ export function useStickToBottom<T>({
       const hasOwn = isOwnRef.current ? added.some((it) => isOwnRef.current?.(it)) : false
       if (hasOwn || nearBottom.current) {
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+        pinnedToBottom.current = true
         nearBottom.current = true
         setFarFromBottom(false)
         setUnseenCount(0)
@@ -199,29 +222,70 @@ export function useStickToBottom<T>({
   useEffect(() => {
     if (!initialized.current || followSignal === 0 || !nearBottom.current) return
     const el = scroller.current
-    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    if (!el) return
+    pinnedToBottom.current = true
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
   }, [followSignal])
 
-  // 监听列表内部高度变化（如异步图片加载完成），停留在底部时继续贴底。
+  // 监听列表内部高度变化（如异步图片加载完成），仅在严格贴底且用户未主动上滚时保持贴底。
   useEffect(() => {
-    if (!ready || typeof ResizeObserver === "undefined") return
+    if (!ready) return
     const el = scroller.current
-    const target = el?.firstElementChild
-    if (!el || !target) return
-    const observer = new ResizeObserver(() => {
-      if (!initialized.current || !nearBottom.current) return
-      el.scrollTop = el.scrollHeight
-    })
-    observer.observe(target)
-    return () => observer.disconnect()
+    if (!el) return
+
+    let touchStartY: number | null = null
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) {
+        pinnedToBottom.current = false
+      }
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0]?.clientY ?? null
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      const currentY = e.touches[0]?.clientY
+      if (touchStartY !== null && currentY !== undefined && currentY > touchStartY) {
+        pinnedToBottom.current = false
+      }
+    }
+    const onTouchEnd = () => {
+      touchStartY = null
+    }
+
+    el.addEventListener("wheel", onWheel, { passive: true })
+    el.addEventListener("touchstart", onTouchStart, { passive: true })
+    el.addEventListener("touchmove", onTouchMove, { passive: true })
+    el.addEventListener("touchend", onTouchEnd, { passive: true })
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true })
+
+    let observer: ResizeObserver | null = null
+    const target = el.firstElementChild
+    if (target && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        if (!initialized.current || !pinnedToBottom.current) return
+        el.scrollTop = el.scrollHeight
+      })
+      observer.observe(target)
+    }
+
+    return () => {
+      el.removeEventListener("wheel", onWheel)
+      el.removeEventListener("touchstart", onTouchStart)
+      el.removeEventListener("touchmove", onTouchMove)
+      el.removeEventListener("touchend", onTouchEnd)
+      el.removeEventListener("touchcancel", onTouchEnd)
+      observer?.disconnect()
+    }
   }, [ready])
 
   const onScroll = useCallback(() => {
     const el = scroller.current
     if (!el) return
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight
-    nearBottom.current = gap <= threshold
-    if (gap <= threshold) {
+    const state = resolveStickScrollState(gap, threshold)
+    pinnedToBottom.current = state.pinnedToBottom
+    nearBottom.current = state.nearBottom
+    if (state.nearBottom) {
       setFarFromBottom(false)
       setUnseenCount(0)
       return
@@ -241,6 +305,7 @@ export function useStickToBottom<T>({
     const el = scroller.current
     if (!el) return
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    pinnedToBottom.current = true
     nearBottom.current = true
     setFarFromBottom(false)
     setUnseenCount(0)
@@ -254,7 +319,9 @@ export function useStickToBottom<T>({
     const el = scroller.current
     if (!el) return
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight
-    nearBottom.current = gap <= threshold
+    const state = resolveStickScrollState(gap, threshold)
+    pinnedToBottom.current = state.pinnedToBottom
+    nearBottom.current = state.nearBottom
   }, [threshold])
 
   return { scroller, onScroll, showScrollDown, unseenCount, scrollToBottom, settle }
